@@ -117,6 +117,89 @@
   // ---------- mundo: suelo, calles, edificios, árboles, restos de coches ----------
   const WORLD = 145;
   const BLOCK = 34;
+
+  // ---------- texturas procedurales (solo visuales) ----------
+  const groundTex = new BABYLON.DynamicTexture('groundTex', { width: 256, height: 256 }, scene, true);
+  {
+    const c = groundTex.getContext();
+    c.fillStyle = '#2b2a26';
+    c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      c.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.28)' : 'rgba(96,92,80,0.16)';
+      c.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 4, 2 + Math.random() * 4);
+    }
+    groundTex.update();
+  }
+  groundTex.uScale = groundTex.vScale = (WORLD * 2) / 10;
+  M.ground.albedoTexture = groundTex;
+  M.ground.albedoColor = new BABYLON.Color3(1, 1, 1);
+
+  // fachada: 2x2 ventanas por tile de 6 m; algunas iluminadas
+  const facadeTex = new BABYLON.DynamicTexture('facadeTex', { width: 256, height: 256 }, scene, true);
+  {
+    const c = facadeTex.getContext();
+    c.fillStyle = '#55524d';
+    c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 400; i++) {
+      c.fillStyle = 'rgba(0,0,0,' + (Math.random() * 0.2).toFixed(3) + ')';
+      c.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    for (let gy = 0; gy < 2; gy++) {
+      for (let gx = 0; gx < 2; gx++) {
+        const x = gx * 128 + 26, y = gy * 128 + 22;
+        c.fillStyle = '#2a2d33';
+        c.fillRect(x - 5, y - 5, 78, 72);
+        c.fillStyle = Math.random() < 0.25 ? '#d9a84c' : '#0e1217';
+        c.fillRect(x, y, 68, 62);
+        c.fillStyle = '#777';
+        c.fillRect(x - 7, y + 62, 82, 5);
+      }
+    }
+    facadeTex.update();
+  }
+  const facadeMats = [];
+  function facadeMat(tint) {
+    const m = new BABYLON.PBRMaterial('facade' + facadeMats.length, scene);
+    m.albedoTexture = facadeTex;
+    m.albedoColor = new BABYLON.Color3(tint, tint, tint);
+    m.roughness = 0.9;
+    m.metallic = 0;
+    facadeMats.push(m);
+    return m;
+  }
+
+  // calles: las rayas blancas van en el sentido de la calle
+  function roadTex(name, along) {
+    const t = new BABYLON.DynamicTexture(name, { width: 128, height: 128 }, scene, true);
+    const c = t.getContext();
+    c.fillStyle = '#1e1f22';
+    c.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 160; i++) {
+      c.fillStyle = 'rgba(0,0,0,0.3)';
+      c.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+    }
+    c.fillStyle = '#6b6b66';
+    const edge = (p) => { if (along) c.fillRect(p, 0, 3, 128); else c.fillRect(0, p, 128, 3); };
+    edge(4);
+    edge(121);
+    c.fillStyle = '#c9c1a0';
+    for (let p = 0; p < 128; p += 32) {
+      if (along) c.fillRect(62, p + 4, 4, 18);
+      else c.fillRect(p + 4, 62, 18, 4);
+    }
+    t.update();
+    t.uScale = along ? 1 : (WORLD * 2) / 14;
+    t.vScale = along ? (WORLD * 2) / 14 : 1;
+    return t;
+  }
+  const roadMatX = new BABYLON.PBRMaterial('roadMatX', scene);
+  roadMatX.albedoTexture = roadTex('roadTexX', true);
+  roadMatX.albedoColor = new BABYLON.Color3(1, 1, 1);
+  roadMatX.roughness = 0.9;
+  const roadMatZ = new BABYLON.PBRMaterial('roadMatZ', scene);
+  roadMatZ.albedoTexture = roadTex('roadTexZ', false);
+  roadMatZ.albedoColor = new BABYLON.Color3(1, 1, 1);
+  roadMatZ.roughness = 0.9;
   const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: WORLD * 2, height: WORLD * 2 }, scene);
   ground.material = M.ground;
   ground.receiveShadows = true;
@@ -126,9 +209,9 @@
   for (let k = -5; k <= 4; k++) {
     const c = k * BLOCK + 17;
     const a = BABYLON.MeshBuilder.CreatePlane('roadX', { width: 14, height: WORLD * 2 }, scene);
-    a.rotation.x = Math.PI / 2; a.position.set(c, 0.02, 0); a.material = M.road; a.receiveShadows = true;
+    a.rotation.x = Math.PI / 2; a.position.set(c, 0.02, 0); a.material = roadMatX; a.receiveShadows = true;
     const b = BABYLON.MeshBuilder.CreatePlane('roadZ', { width: WORLD * 2, height: 14 }, scene);
-    b.rotation.x = Math.PI / 2; b.position.set(0, 0.02, c); b.material = M.road; b.receiveShadows = true;
+    b.rotation.x = Math.PI / 2; b.position.set(0, 0.02, c); b.material = roadMatZ; b.receiveShadows = true;
   }
 
   // manzanas con edificios (la manzana central queda libre: plaza de aparición)
@@ -138,9 +221,15 @@
       if (rnd() < 0.22) continue; // solar vacío
       const w = rr(12, 19), d = rr(12, 19), h = rr(8, 26);
       const x = i * BLOCK + rr(-2, 2), z = j * BLOCK + rr(-2, 2);
-      const b = BABYLON.MeshBuilder.CreateBox('bld', { width: w, height: h, depth: d }, scene);
+      const fu = w / 6, fv = h / 6, du = d / 6;
+      const faceUV = [
+        new BABYLON.Vector4(0, 0, fu, fv), new BABYLON.Vector4(0, 0, fu, fv),
+        new BABYLON.Vector4(0, 0, du, fv), new BABYLON.Vector4(0, 0, du, fv),
+        new BABYLON.Vector4(0, 0, 1, 1), new BABYLON.Vector4(0, 0, 1, 1),
+      ];
+      const b = BABYLON.MeshBuilder.CreateBox('bld', { width: w, height: h, depth: d, faceUV }, scene);
       b.position.set(x, h / 2, z);
-      b.material = rnd() < 0.5 ? M.concrete : M.brick;
+      b.material = facadeMat(0.7 + rnd() * 0.3);
       cast(b);
       addCollider(x, z, w, d);
     }
@@ -268,11 +357,35 @@
   barMat.disableLighting = true;
   barMat.emissiveColor = new BABYLON.Color3(0.85, 0.85, 0.85);
   barMat.backFaceCulling = false;
+  // detalles de los zombis: ropa variada, ojos brillantes y manchas de sangre
+  const SHIRTS = [[0.22, 0.24, 0.3], [0.36, 0.1, 0.08], [0.25, 0.3, 0.2], [0.42, 0.38, 0.26], [0.12, 0.12, 0.13]];
+  const PANTS = [[0.14, 0.16, 0.22], [0.24, 0.2, 0.14], [0.1, 0.1, 0.11]];
+  const eyeMat = new BABYLON.StandardMaterial('zeye', scene);
+  eyeMat.emissiveColor = new BABYLON.Color3(1, 0.55, 0.1);
+  eyeMat.disableLighting = true;
+  const bloodMat = pbr('zblood', [0.22, 0.02, 0.02], 0.4);
+  function decorateZombie(h) {
+    for (const sx of [-0.065, 0.065]) {
+      const eye = BABYLON.MeshBuilder.CreateSphere('zeye', { diameter: 0.07, segments: 4 }, scene);
+      eye.parent = h.root;
+      eye.position.set(sx, 1.72, 0.14);
+      eye.material = eyeMat;
+    }
+    part(h.root, 'zblood', 0.22, 0.3, 0.01, bloodMat, 0.06, 1.2, 0.155);
+    part(h.root, 'zrip', 0.12, 0.08, 0.01, bloodMat, -0.1, 0.9, 0.155);
+  }
   function makeZombie() {
     const type = pickZType();
     const def = ZTYPES[type];
     const mat = pbr('zombie-' + type, def.color, 0.7);
-    const h = buildHuman('zombie', { cloth: M.cloth, pants: M.pants, skin: mat, arm: mat });
+    const shirt = SHIRTS[(Math.random() * SHIRTS.length) | 0];
+    const pants = PANTS[(Math.random() * PANTS.length) | 0];
+    const h = buildHuman('zombie', {
+      cloth: pbr('zshirt-' + zombies.length, shirt, 0.9),
+      pants: pbr('zpants-' + zombies.length, pants, 0.9),
+      skin: mat, arm: mat,
+    });
+    decorateZombie(h);
     h.root.scaling.setAll(def.scale);
     const bar = BABYLON.MeshBuilder.CreatePlane('zbar', { width: 0.9, height: 0.09 }, scene);
     bar.parent = h.root;
@@ -1038,48 +1151,70 @@
     const k = S / ((WORLD * 2) / mapZoom);
     const X = (x) => (x - mapCx) * k + S / 2;
     const Y = (z) => (z - mapCz) * k + S / 2;
-    mctx.fillStyle = '#050505';
+    mctx.fillStyle = '#0b0c0a';
     mctx.fillRect(0, 0, S, S);
-    // calles
-    mctx.fillStyle = '#1a1a1a';
+    // calles y líneas centrales
+    mctx.fillStyle = '#26282a';
     for (let c = -5; c <= 4; c++) {
       const v = c * BLOCK + 17;
       mctx.fillRect(X(v - 7), 0, 14 * k, S);
       mctx.fillRect(0, Y(v - 7), S, 14 * k);
     }
-    // edificios, árboles, coches
-    mctx.fillStyle = '#4a4a4a';
-    for (const b of colliders) {
-      mctx.fillRect(X(b.x0), Y(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
+    mctx.fillStyle = '#5d5a46';
+    for (let c = -5; c <= 4; c++) {
+      const v = c * BLOCK + 17;
+      mctx.fillRect(X(v) - 1, 0, 2, S);
+      mctx.fillRect(0, Y(v) - 1, S, 2);
     }
-    // objetos
-    mctx.fillStyle = '#ddd';
-    for (const p of pickups) mctx.fillRect(X(p.x) - 3, Y(p.z) - 3, 6, 6);
-    // zombis vivos
-    if (inRun()) {
-      mctx.fillStyle = '#c62828';
-      for (const z of zombies) {
-        if (z.dead) continue;
+    // edificios (grandes, con borde) y árboles (puntos verdes)
+    for (const b of colliders) {
+      const w = b.x1 - b.x0, d = b.z1 - b.z0;
+      if (w > 6 || d > 6) {
+        const x = X(b.x0), y = Y(b.z0), ww = w * k, hh = d * k;
+        mctx.fillStyle = '#3d3f44';
+        mctx.fillRect(x, y, ww, hh);
+        mctx.strokeStyle = '#6a6e76';
+        mctx.lineWidth = 1;
+        mctx.strokeRect(x + 0.5, y + 0.5, ww - 1, hh - 1);
+      } else if (w <= 2 && d <= 2) {
+        mctx.fillStyle = '#2c4628';
         mctx.beginPath();
-        mctx.arc(X(z.x), Y(z.z), 5, 0, Math.PI * 2);
+        mctx.arc(X((b.x0 + b.x1) / 2), Y((b.z0 + b.z1) / 2), 2.2, 0, Math.PI * 2);
         mctx.fill();
       }
     }
-    // autos
-    mctx.fillStyle = '#9a9a9a';
-    for (const c of cars) mctx.fillRect(X(c.x) - 5, Y(c.z) - 3, 10, 6);
-    // jugador
+    // coches
+    mctx.fillStyle = '#8a8a8a';
+    for (const c of cars) mctx.fillRect(X(c.x) - 4, Y(c.z) - 2, 8, 4);
+    // objetos
+    mctx.fillStyle = '#e8e0a0';
+    for (const p of pickups) mctx.fillRect(X(p.x) - 2.5, Y(p.z) - 2.5, 5, 5);
     if (inRun()) {
+      // zombis vivos
+      for (const z of zombies) {
+        if (z.dead) continue;
+        const zx = X(z.x), zy = Y(z.z);
+        mctx.fillStyle = '#000';
+        mctx.beginPath();
+        mctx.arc(zx, zy, 4.5, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.fillStyle = '#ff3b3b';
+        mctx.beginPath();
+        mctx.arc(zx, zy, 3.2, 0, Math.PI * 2);
+        mctx.fill();
+      }
+      // jugador: flecha que apunta hacia donde mira
       const px = X(P.x), py = Y(P.z);
-      mctx.fillStyle = '#fff';
+      const fx = Math.sin(yaw), fy = Math.cos(yaw), L = 11, Wd = 6;
       mctx.beginPath();
-      mctx.arc(px, py, 7, 0, Math.PI * 2);
+      mctx.moveTo(px + fx * L, py + fy * L);
+      mctx.lineTo(px - fy * Wd - fx * L * 0.4, py + fx * Wd - fy * L * 0.4);
+      mctx.lineTo(px + fy * Wd - fx * L * 0.4, py - fx * Wd - fy * L * 0.4);
+      mctx.closePath();
+      mctx.fillStyle = '#ffffff';
       mctx.fill();
-      mctx.strokeStyle = '#fff';
-      mctx.lineWidth = 3;
-      mctx.beginPath();
-      mctx.moveTo(px, py);
-      mctx.lineTo(px + Math.sin(yaw) * 22, py + Math.cos(yaw) * 22);
+      mctx.strokeStyle = '#000';
+      mctx.lineWidth = 1.5;
       mctx.stroke();
     }
   }
