@@ -53,28 +53,42 @@
 
   <!-- CARGA 0% → 100% -->
   <div id="loading" class="flow">
-    <div class="lb-cover"></div>
-    <div class="lb-pct-cover"></div>
-    <div class="lb-track"><div class="lb-fill" id="lbFill"></div></div>
-    <div class="lb-pct" id="lbPct">0%</div>
+    <div class="load-card">
+      <div class="load-logo">CLONE XIT</div>
+      <div class="load-sub">Cargando tu experiencia...</div>
+      <div class="lb-track"><div class="lb-fill" id="lbFill"></div></div>
+      <div class="lb-pct" id="lbPct">0%</div>
+    </div>
   </div>
 
   <!-- BIENVENIDA: Iniciar sesión / Registrarse -->
   <div id="auth-welcome" class="flow">
-    <button class="hot w-login" data-flow-go="auth-login" aria-label="Iniciar sesión"></button>
-    <button class="hot w-register" data-flow-go="auth-register" aria-label="Registrarse"></button>
-    <div class="flow-msg" id="wMsg"></div>
+    <div class="auth-card">
+      <div class="auth-icon"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="5.5"/><path d="M2.5 22c0-6 4-9.5 9.5-9.5s9.5 3.5 9.5 9.5z"/><circle cx="3.5" cy="9" r="3.6" opacity=".6"/><circle cx="20.5" cy="9" r="3.6" opacity=".6"/></svg></div>
+      <h1>Bienvenido/a</h1>
+      <p class="sub">Inicia sesión o regístrate para continuar</p>
+      <button class="btn-light w-login" data-flow-go="auth-login"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 7l5 5-5 5v-3.5H3v-3h7z"/><path d="M12 3h6a3 3 0 013 3v12a3 3 0 01-3 3h-6v-2.2h6a.8.8 0 00.8-.8V6a.8.8 0 00-.8-.8h-6z"/></svg>Iniciar Sesión</button>
+      <button class="btn-dark w-register" data-flow-go="auth-register"><svg viewBox="0 0 25 24" fill="currentColor"><circle cx="9" cy="7.5" r="4.5"/><path d="M0.5 22c0-5 3.5-8 8.5-8s8.5 3 8.5 8z"/><path d="M19 6h2v3h3v2h-3v3h-2v-3h-3V9h3z"/></svg>Registrarse</button>
+      <div class="flow-msg" id="wMsg"></div>
+      <div class="foot">CLONE XIT</div>
+    </div>
   </div>
 
   <!-- REGISTRARSE -->
   <div id="auth-register" class="flow">
-    <button class="flow-back" data-flow-go="auth-welcome">‹ VOLVER</button>
-    <input class="field r-name" id="rName" placeholder="Nombre completo" autocomplete="username" maxlength="16">
-    <input class="field r-email" id="rEmail" type="email" placeholder="Correo electrónico" autocomplete="email">
-    <input class="field r-pw" id="rPw" type="password" placeholder="Contraseña" autocomplete="new-password">
-    <input class="field r-pw2" id="rPw2" type="password" placeholder="Confirmar contraseña" autocomplete="new-password">
-    <button class="hot r-submit" id="rSubmit" aria-label="Registrarse"></button>
-    <div class="flow-msg" id="rMsg"></div>
+    <div class="auth-card">
+      <div class="auth-icon"><svg viewBox="0 0 25 24" fill="currentColor"><circle cx="9" cy="7.5" r="4.5"/><path d="M0.5 22c0-5 3.5-8 8.5-8s8.5 3 8.5 8z"/><path d="M19 6h2v3h3v2h-3v3h-2v-3h-3V9h3z"/></svg></div>
+      <h1>Registrarse</h1>
+      <p class="sub">Crea tu cuenta</p>
+      <div class="field"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 22c0-5 4-8 9-8s9 3 9 8z"/></svg><input id="rName" placeholder="Nombre completo" autocomplete="username" maxlength="16"></div>
+      <div class="field"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 5h20v2.2l-10 6.3L2 7.2z"/><path d="M2 9.6l10 6.3 10-6.3V19H2z"/></svg><input id="rEmail" type="email" placeholder="Correo electrónico" autocomplete="email"></div>
+      <div class="field"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7a5 5 0 0110 0v3h1.5a1 1 0 011 1v10a1 1 0 01-1 1h-13a1 1 0 01-1-1V11a1 1 0 011-1zm2.2 0h5.6V7a2.8 2.8 0 00-5.6 0z" fill-rule="evenodd"/></svg><input id="rPw" type="password" placeholder="Contraseña" autocomplete="new-password"></div>
+      <div class="field"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7a5 5 0 0110 0v3h1.5a1 1 0 011 1v10a1 1 0 01-1 1h-13a1 1 0 01-1-1V11a1 1 0 011-1zm2.2 0h5.6V7a2.8 2.8 0 00-5.6 0z" fill-rule="evenodd"/></svg><input id="rPw2" type="password" placeholder="Confirmar contraseña" autocomplete="new-password"></div>
+      <div class="flow-msg" id="rMsg"></div>
+      <button class="btn-light" id="rSubmit">Registrarse</button>
+      <a class="link" data-flow-go="auth-welcome">← Volver</a>
+      <div class="foot">CLONE XIT</div>
+    </div>
   </div>
 
   <!-- CLASIFICACIÓN (datos reales del servidor de cuentas) -->
@@ -147,12 +161,18 @@
 
   <!-- INICIAR SESIÓN -->
   <div id="auth-login" class="flow">
-    <button class="flow-back" data-flow-go="auth-welcome">‹ VOLVER</button>
-    <input class="field l-email" id="lEmail" type="email" placeholder="Correo electrónico" autocomplete="email">
-    <input class="field l-pw" id="lPw" type="password" placeholder="Contraseña" autocomplete="current-password">
-    <button class="hot l-forgot" id="lForgot" aria-label="¿Olvidaste tu contraseña?"></button>
-    <button class="hot l-submit" id="lSubmit" aria-label="Iniciar sesión"></button>
-    <div class="flow-msg" id="lMsg"></div>
+    <div class="auth-card">
+      <div class="auth-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 7l5 5-5 5v-3.5H3v-3h7z"/><path d="M12 3h6a3 3 0 013 3v12a3 3 0 01-3 3h-6v-2.2h6a.8.8 0 00.8-.8V6a.8.8 0 00-.8-.8h-6z"/></svg></div>
+      <h1>Iniciar Sesión</h1>
+      <p class="sub">Ingresa tus datos</p>
+      <div class="field"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 5h20v2.2l-10 6.3L2 7.2z"/><path d="M2 9.6l10 6.3 10-6.3V19H2z"/></svg><input id="lEmail" type="email" placeholder="Correo electrónico" autocomplete="email"></div>
+      <div class="field"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7a5 5 0 0110 0v3h1.5a1 1 0 011 1v10a1 1 0 01-1 1h-13a1 1 0 01-1-1V11a1 1 0 011-1zm2.2 0h5.6V7a2.8 2.8 0 00-5.6 0z" fill-rule="evenodd"/></svg><input id="lPw" type="password" placeholder="Contraseña" autocomplete="current-password"></div>
+      <div class="flow-msg" id="lMsg"></div>
+      <a class="link" id="lForgot">¿Olvidaste tu contraseña?</a>
+      <button class="btn-light" id="lSubmit">Iniciar Sesión</button>
+      <a class="link" data-flow-go="auth-welcome">← Volver</a>
+      <div class="foot">CLONE XIT</div>
+    </div>
   </div>
 
   <!-- CONFIGURACIÓN -->
