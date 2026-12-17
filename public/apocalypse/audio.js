@@ -8,7 +8,7 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignorar */ } };
 
   let ctx = null, master = null, buses = {}, noiseBuf = null;
-  let droneNodes = null, mood = 'menu', heartTimer = 0;
+  let droneNodes = null, mood = 'menu', heartTimer = 0, ambGain = null;
 
   function ensure() {
     if (ctx) return ctx;
@@ -24,6 +24,9 @@
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    ambGain = ctx.createGain();
+    ambGain.gain.value = 1;
+    ambGain.connect(buses.music);
     applyVolumes();
     return ctx;
   }
@@ -105,7 +108,6 @@
   // Ambiente: dron grave con filtro que respira; en partida, latidos
   function startDrone() {
     if (droneNodes || !ensure()) return;
-    const bus = buses.music;
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass'; f.frequency.value = 260; f.Q.value = 6;
     const g = ctx.createGain(); g.gain.value = 0.5;
@@ -115,7 +117,7 @@
     const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 55;
     const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = 55.7;
     o1.connect(f); o2.connect(f);
-    f.connect(g).connect(bus);
+    f.connect(g).connect(ambGain);
     o1.start(); o2.start(); lfo.start();
     droneNodes = [o1, o2, lfo];
   }
@@ -153,5 +155,7 @@
       save(); applyVolumes();
     },
     names: () => Object.keys(SFX),
+    // baja el ambiente cuando suena una canción del menú de músicas
+    ambient(on) { if (ctx && ambGain) ambGain.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.4); },
   };
 })();

@@ -229,3 +229,17 @@
   }
   init();
 })();
+
+/* ---------- solo horizontal: pide girar a apaisado en el primer toque ---------- */
+(function () {
+  'use strict';
+  async function lockLandscape() {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+    } catch (e) { /* el navegador no permite bloquear: queda el aviso "Gira tu teléfono" */ }
+  }
+  document.addEventListener('pointerdown', lockLandscape, { passive: true });
+})();

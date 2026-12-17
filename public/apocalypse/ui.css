@@ -266,3 +266,50 @@ label.config-row { cursor: pointer; }
 /* el cuerpo recibe la clase "lobby" en los menús: lobby.css la usa como capa que no bloquea toques,
    y eso dejaba sin respuesta a toda la configuración. Aquí el cuerpo vuelve a ser normal. */
 body.lobby { position: static; inset: auto; padding: 0; pointer-events: auto; }
+
+/* ---------- fondo metálico negro y gris con esquina iluminada ---------- */
+body.lobby #lobbyBg { display: none; }
+#menu.overlay {
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(235, 240, 244, 0.30) 0%, rgba(120, 126, 132, 0.12) 38%, transparent 62%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg, #3a3d41 0%, #17181a 46%, #050506 100%);
+  background-color: #000;
+}
+
+/* ---------- solo horizontal ---------- */
+#rotate {
+  position: fixed; inset: 0; z-index: 999; display: none;
+  place-items: center; text-align: center; padding: 24px;
+  background: radial-gradient(120% 90% at 100% 0%, rgba(235,240,244,0.22), transparent 60%), #0b0c0d;
+  color: #e6e9ec;
+}
+#rotate > div { display: grid; justify-items: center; gap: 8px; }
+#rotate p { margin: 6px 0 0; font-size: 20px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+#rotate span { font-size: 13px; color: #9aa1a8; }
+#rotate svg { animation: rot-hint 2.4s var(--ui-ease) infinite; }
+@keyframes rot-hint {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 70% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (orientation: portrait) { #rotate { display: grid; } }
+
+/* ---------- menú de músicas ---------- */
+.ff-music { border-color: #5b6168 !important; }
+.mus-panel { max-height: calc(100dvh - 24px); }
+.mus-bar-wrap { display: grid; gap: 6px; margin: 10px 0; }
+.mus-bar-wrap[hidden] { display: none; }
+.mus-bar { height: 10px; border-radius: 6px; background: #1d1f22; border: 1px solid #3a3d41; overflow: hidden; }
+.mus-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #8e959c, #e6e9ec); transition: width 0.3s var(--ui-ease); }
+.mus-bar-wrap span { font-size: 12px; color: #9aa1a8; }
+.mus-now { text-align: center; font-weight: 700; margin: 8px 0; color: var(--ui-txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mus-ctrl { display: flex; justify-content: center; gap: 10px; margin-bottom: 10px; }
+.mus-ctrl button { width: 56px; min-height: 52px; font-size: 20px; border-radius: 14px; }
+.mus-list { display: grid; gap: 6px; max-height: 40vh; overflow: auto; -webkit-overflow-scrolling: touch; }
+.mus-track {
+  text-align: left; min-height: 46px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(20,8,8,0.85); border: 1px solid var(--ui-line); color: var(--ui-txt); font-size: 14px;
+}
+.mus-track.on { border-color: #e6e9ec; }
+.mus-track:disabled { opacity: 0.45; }

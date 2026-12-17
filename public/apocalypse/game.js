@@ -48,6 +48,7 @@
   if (config.quality !== 'low') {
     shadows = new BABYLON.ShadowGenerator(config.quality === 'high' ? 1024 : 512, sun);
     shadows.bias = 0.002;
+    if (config.quality === 'high') { shadows.usePercentageCloserFiltering = true; shadows.filteringQuality = BABYLON.ShadowGenerator.QUALITY_MEDIUM; }
   }
   const cast = (mesh) => {
     if (shadows) shadows.addShadowCaster(mesh);
@@ -2132,28 +2133,192 @@
   };
 
   // PERFIL
+  // ---------- perfil y estadísticas (datos reales: /api/player + progreso local) ----------
+  let pfPlayer = null;   // último jugador cargado (propio o consultado)
+  let pfRel = 'self';
+  let stTab = 'general';
+
+  async function loadPlayer(uid) {
+    const d = await api('/api/player', { token: session.token, uid });
+    pfPlayer = d.player; pfRel = d.rel;
+    return d;
+  }
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
+  function pfStat(label, value) {
+    const box = el('div', 'pf-stat');
+    box.append(el('b', null, value == null ? '—' : String(value)), el('span', null, label));
+    return box;
+  }
+  function renderProfile(p, rel) {
+    const body = $('pfBody');
+    body.textContent = '';
+    const head = el('div', 'pf-head');
+    const av = el('div', 'pf-av', (p.n || '?').charAt(0).toUpperCase());
+    const info = el('div', 'pf-info');
+    info.append(el('div', 'pf-name', p.n || 'Jugador'), el('div', 'pf-id', 'ID ' + (p.uid || '—')), el('div', 'pf-clan', 'Clan: ' + (p.clan || '—')));
+    head.append(av, info);
+    const row1 = el('div', 'pf-row3');
+    row1.append(pfStat('Bajas', p.kills), pfStat('Partidas', p.games), pfStat('Precisión', pct(p.hits || 0, p.shots || 0)));
+    const row2 = el('div', 'pf-row3');
+    row2.append(pfStat('Puntos', p.pts), pfStat('Muertes', p.deaths || 0), pfStat('Mejor ronda', p.best));
+    body.append(head, row1, row2);
+    $('pfMsg').textContent = rel === 'self' ? '' : 'Relación: ' + ({
+      friends: 'amigos', sent: 'solicitud enviada', received: 'te envió una solicitud', none: 'sin relación',
+    }[rel] || rel);
+  }
   async function showProfile(uid) {
     if (needLogin('pfMsg')) return;
-    const body = $('pfBody');
-    if (!uid) { body.textContent = ''; $('pfMsg').textContent = 'Vuelve a iniciar sesión para ver tu ID.'; return; }
+    if (!uid) { $('pfBody').textContent = ''; $('pfMsg').textContent = 'Vuelve a iniciar sesión para ver tu ID.'; return; }
     $('pfMsg').textContent = 'Cargando...';
     try {
-      const d = await api('/api/player', { token: session.token, uid });
-      const p = d.player;
-      body.textContent = '';
-      body.append(
-        kv('Jugador', p.n), kv('ID', p.uid), kv('Clan', p.clan || '—'),
-        kv('Bajas', p.kills), kv('Puntos', p.pts), kv('Partidas', p.games),
-        kv('Muertes', p.deaths || 0), kv('Mejor ronda', p.best),
-        kv('Precisión', p.shots ? Math.round((p.hits / p.shots) * 100) + '%' : '—'),
-      );
-      $('pfMsg').textContent = d.rel === 'self' ? '' : 'Relación: ' + ({
-        friends: 'amigos', sent: 'solicitud enviada', received: 'te envió una solicitud', none: 'sin relación',
-      }[d.rel] || d.rel);
+      const d = await loadPlayer(uid);
+      renderProfile(d.player, d.rel);
     } catch (e) {
       $('pfMsg').textContent = e.message;
     }
   }
+
+  // radar: 5 ejes calculados con datos reales; los topes son solo para escalar el dibujo
+  const RADAR = [
+    { k: 'BAJAS', cap: 100, get: (p) => p.kills || 0, fmt: (p) => (p.kills || 0) + ' bajas' },
+    { k: 'PRECISIÓN', cap: 100, get: (p) => (p.shots ? (p.hits / p.shots) * 100 : 0), fmt: (p) => pct(p.hits || 0, p.shots || 0) },
+    { k: 'PARTIDAS', cap: 50, get: (p) => p.games || 0, fmt: (p) => (p.games || 0) + ' partidas' },
+    { k: 'PUNTOS', cap: 5000, get: (p) => p.pts || 0, fmt: (p) => (p.pts || 0) + ' pts' },
+    { k: 'SUPERVIVENCIA', cap: 1, get: (p) => (p.games ? Math.max(0, 1 - (p.deaths || 0) / p.games) : 0),
+      fmt: (p) => (p.games ? Math.round(Math.max(0, 1 - (p.deaths || 0) / p.games) * 100) + '%' : '—') },
+  ];
+  function radarSvg(p) {
+    const cx = 160, cy = 128, R = 80;
+    const pt = (i, f) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+      return [cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f];
+    };
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 320 256');
+    svg.setAttribute('class', 'st-radar');
+    const add = (tag, attrs, parent) => {
+      const n = document.createElementNS(NS, tag);
+      for (const k in attrs) n.setAttribute(k, attrs[k]);
+      (parent || svg).appendChild(n);
+      return n;
+    };
+    for (const lv of [0.25, 0.5, 0.75, 1]) {
+      const ring = [0, 1, 2, 3, 4].map((i) => pt(i, lv).join(',')).join(' ');
+      add('polygon', { points: ring, fill: 'none', stroke: 'rgba(255,255,255,.25)', 'stroke-width': 1 });
+    }
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = pt(i, 1);
+      add('line', { x1: cx, y1: cy, x2: x, y2: y, stroke: 'rgba(255,255,255,.25)', 'stroke-width': 1 });
+    }
+    const vals = RADAR.map((ax) => clamp(ax.get(p) / ax.cap, 0, 1));
+    const shape = vals.map((v, i) => pt(i, v).join(',')).join(' ');
+    add('polygon', { points: shape, fill: 'rgba(255,255,255,.18)', stroke: '#fff', 'stroke-width': 2 });
+    RADAR.forEach((ax, i) => {
+      const [lx, ly] = pt(i, 1.34);
+      const t = add('text', { x: lx, y: ly, 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
+      t.textContent = ax.k;
+      const v = add('text', { x: lx, y: ly + 14, 'text-anchor': 'middle', 'dominant-baseline': 'middle', class: 'val' });
+      v.textContent = ax.fmt(p);
+    });
+    return svg;
+  }
+  const ICON = (id) => {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('fill', 'currentColor');
+    const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    u.setAttribute('href', '#' + id);
+    s.appendChild(u);
+    return s;
+  };
+  function renderStatsGeneral(p) {
+    const panel = $('stPanel');
+    panel.textContent = '';
+    const grid = el('div', 'st-grid');
+    grid.appendChild(radarSvg(p));
+    const rows = el('div', 'st-rows');
+    const kd = (p.kills || 0) / Math.max(p.deaths || 0, 1);
+    const items = [
+      ['i-bolt', 'PARTIDAS JUGADAS', p.games || 0],
+      ['i-trophy', 'VICTORIAS', '—'],
+      ['i-bolt', 'ELIMINACIONES', p.kills || 0],
+    ];
+    for (const [ic, label, val] of items) {
+      const r = el('div', 'st-row');
+      r.append(ICON(ic), el('span', null, label), el('b', null, String(val)));
+      rows.appendChild(r);
+    }
+    const kr = el('div', 'st-row');
+    kr.append(ICON('i-bolt'), el('span', null, 'K/D'), el('b', 'st-kd', kd.toFixed(2)));
+    rows.appendChild(kr);
+    grid.appendChild(rows);
+    panel.appendChild(grid);
+    if (!p.games) {
+      panel.appendChild(el('div', 'st-empty', 'AÚN NO HAY ESTADÍSTICAS'));
+    }
+    $('stFav').textContent = '';
+    if (p.games) $('stFav').append(ICON('i-trophy'), el('div', null, '—'));
+    else $('stFav').append(el('div', null, 'SIN DATOS'));
+  }
+  function renderStatsLogros() {
+    const panel = $('stPanel');
+    panel.textContent = '';
+    const list = el('div', 'st-list');
+    for (const m of MISSIONS) {
+      const it = el('div', 'it');
+      const done = !!progress.done[m.id];
+      it.append(el('span', null, m.text), el('b', null, (done ? 'Completada' : Math.min(m.get(), m.goal) + ' / ' + m.goal)));
+      list.appendChild(it);
+    }
+    panel.appendChild(list);
+    $('stFav').textContent = '';
+    $('stFav').append(el('div', null, 'Logros locales de este dispositivo'));
+  }
+  function renderStatsDetalles(p) {
+    const panel = $('stPanel');
+    panel.textContent = '';
+    const list = el('div', 'st-list');
+    const rows = [
+      ['Jugador', p.n], ['ID', p.uid], ['Clan', p.clan || '—'], ['Bajas', p.kills], ['Muertes', p.deaths || 0],
+      ['Partidas', p.games], ['Puntos', p.pts], ['Mejor ronda', p.best], ['Disparos', p.shots || 0],
+      ['Aciertos', p.hits || 0], ['Precisión', pct(p.hits || 0, p.shots || 0)],
+    ];
+    for (const [k, v] of rows) {
+      const it = el('div', 'it');
+      it.append(el('span', null, k), el('b', null, v == null ? '—' : String(v)));
+      list.appendChild(it);
+    }
+    panel.appendChild(list);
+    $('stFav').textContent = '';
+    $('stFav').append(el('div', null, 'Datos de la cuenta'));
+  }
+  function renderStats() {
+    const p = pfPlayer;
+    if (!p) return;
+    if (stTab === 'general') renderStatsGeneral(p);
+    else if (stTab === 'logros') renderStatsLogros();
+    else renderStatsDetalles(p);
+    document.querySelectorAll('[data-st]').forEach((b) => b.classList.toggle('on', b.dataset.st === stTab));
+  }
+  async function openStats() {
+    if (needLogin('stMsg')) return;
+    showFlow('estadisticas');
+    $('stMsg').textContent = 'Cargando...';
+    try {
+      const d = await loadPlayer(session.uid);
+      $('stMsg').textContent = '';
+      renderStats();
+    } catch (e) {
+      $('stMsg').textContent = e.message;
+    }
+  }
+  document.querySelectorAll('[data-st]').forEach((b) => {
+    b.addEventListener('click', () => { stTab = b.dataset.st; renderStats(); });
+  });
+  document.querySelectorAll('[data-open-stats]').forEach((b) => {
+    b.addEventListener('click', () => { openStats(); });
+  });
   $('pfSearch').addEventListener('click', () => showProfile(ID_DIGITS($('pfId').value)));
   document.querySelectorAll('[data-open-profile]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -2406,7 +2571,8 @@
   const cam = new BABYLON.FreeCamera('cam', new BABYLON.Vector3(0, 10, -40), scene);
   cam.inputs.clear();
   cam.minZ = 0.05;
-  cam.maxZ = 400;
+  // distancia de dibujado según calidad (más lejos en gama alta)
+  cam.maxZ = config.quality === 'high' ? 420 : config.quality === 'medium' ? 320 : 220;
   cam.fov = 0.95;
   if (config.quality === 'high') {
     try {
@@ -2712,6 +2878,122 @@
   setState('menu');
   startLoading();
 
+
+  // ---------- cielo, luna, estrellas, polvo y HUD (procedural, sin archivos externos) ----------
+  const SKY_R = Math.min(280, cam.maxZ - 20);
+  function mulberry(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
+
+  const skyTex = new BABYLON.DynamicTexture('skyTex', { width: 4, height: 256 }, scene, false);
+  {
+    const c = skyTex.getContext();
+    const g = c.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#5c5c5c'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#4e4e4e');
+    c.fillStyle = g; c.fillRect(0, 0, 4, 256);
+    skyTex.update();
+  }
+  // cielo de color plano que coincide con el color de la niebla, así el horizonte se funde
+  const domeMat = new BABYLON.StandardMaterial('skyDomeMat', scene);
+  domeMat.disableLighting = true; domeMat.backFaceCulling = false; domeMat.fogEnabled = false;
+  domeMat.specularColor = BABYLON.Color3.Black(); domeMat.diffuseColor = BABYLON.Color3.Black();
+  const dome = BABYLON.MeshBuilder.CreateSphere('skyDome', { diameter: SKY_R * 2, segments: 16, sideOrientation: BABYLON.Mesh.BACKSIDE }, scene);
+  dome.material = domeMat; dome.infiniteDistance = true; dome.isPickable = false;
+
+  const moonTex = new BABYLON.DynamicTexture('moonTex', { width: 256, height: 256 }, scene, false);
+  {
+    const c = moonTex.getContext(); c.clearRect(0, 0, 256, 256);
+    const halo = c.createRadialGradient(128, 128, 40, 128, 128, 128);
+    halo.addColorStop(0, 'rgba(190,210,255,0.38)'); halo.addColorStop(1, 'rgba(190,210,255,0)');
+    c.fillStyle = halo; c.fillRect(0, 0, 256, 256);
+    const disc = c.createRadialGradient(118, 112, 6, 128, 128, 62);
+    disc.addColorStop(0, '#fbfcff'); disc.addColorStop(1, '#c4cde2');
+    c.fillStyle = disc; c.beginPath(); c.arc(128, 128, 62, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(110,120,145,0.22)';
+    for (const [x, y, r] of [[108, 118, 14], [146, 140, 10], [132, 100, 7], [150, 108, 6], [118, 150, 9]]) {
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    }
+    moonTex.hasAlpha = true; moonTex.update();
+  }
+  const moonMat = new BABYLON.StandardMaterial('moonMat', scene);
+  moonMat.diffuseTexture = moonTex; moonMat.useAlphaFromDiffuseTexture = true;
+  moonMat.emissiveTexture = moonTex; moonMat.emissiveColor = new BABYLON.Color3(1, 1, 1);
+  moonMat.diffuseColor = BABYLON.Color3.Black(); moonMat.disableLighting = true;
+  moonMat.backFaceCulling = false; moonMat.fogEnabled = false; moonMat.alpha = 0;
+  const moon = BABYLON.MeshBuilder.CreatePlane('moon', { size: 38 }, scene);
+  moon.material = moonMat; moon.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+  moon.infiniteDistance = true; moon.isPickable = false;
+
+  // polvo y motas en el aire (solo calidad media y alta)
+  const dustNode = new BABYLON.TransformNode('dustNode', scene);
+  const dust = new BABYLON.ParticleSystem('dust', config.quality === 'low' ? 0 : 60, scene);
+  dust.particleTexture = rainTex;
+  dust.emitter = dustNode;
+  dust.minEmitBox = new BABYLON.Vector3(-14, -1, -14);
+  dust.maxEmitBox = new BABYLON.Vector3(14, 3, 14);
+  dust.direction1 = new BABYLON.Vector3(-0.25, 0.02, -0.15);
+  dust.direction2 = new BABYLON.Vector3(0.25, 0.12, 0.15);
+  dust.gravity = new BABYLON.Vector3(0, 0, 0);
+  dust.minEmitPower = 0.2; dust.maxEmitPower = 0.5;
+  dust.minSize = 0.04; dust.maxSize = 0.09;
+  dust.minLifeTime = 3; dust.maxLifeTime = 6;
+  dust.color1 = new BABYLON.Color4(0.85, 0.85, 0.8, 0.2);
+  dust.color2 = new BABYLON.Color4(0.7, 0.72, 0.7, 0.1);
+  dust.emitRate = config.quality === 'low' ? 0 : 25;
+  dust.start();
+
+  // resolución adaptable: baja la resolución si el FPS cae en el teléfono
+  const baseScale = { low: 1.6, medium: 1, high: 1 }[config.quality] || 1;
+  let scaleLevel = baseScale, adaptT = 0;
+  function adaptResolution(dt) {
+    adaptT += dt; if (adaptT < 2) return; adaptT = 0;
+    const f = engine.getFps();
+    if (f < 26 && scaleLevel < baseScale + 0.9) scaleLevel += 0.15;
+    else if (f > 52 && scaleLevel > baseScale) scaleLevel -= 0.1;
+    else return;
+    engine.setHardwareScalingLevel(scaleLevel);
+  }
+
+  function updateSky(dt) {
+    const e = Math.sin((dayT - 0.25) * Math.PI * 2);
+    const daylight = clamp((e + 0.12) / 0.3, 0, 1);
+    const night = 1 - daylight;
+    const k = 1 - rainLevel * 0.35;
+    const mix = (a, b) => a + (b - a) * daylight;
+    domeMat.emissiveColor.copyFromFloats(mix(0.03, 0.42) * k, mix(0.035, 0.45) * k, mix(0.06, 0.48) * k);
+    // la luna va en dirección opuesta al sol: sube de noche y se ve solo si está sobre el horizonte
+    const my = -e;
+    const md = new BABYLON.Vector3(0.5, my, 0.35).normalize().scale(SKY_R * 0.82);
+    moon.position.copyFrom(md);
+    moonMat.alpha = night * clamp(my * 2.5, 0, 1) * (1 - rainLevel * 0.8);
+    dustNode.position.set(P.x, P.y + 1.5, P.z);
+    dust.emitRate = config.quality === 'low' ? 0 : (inRun() ? 25 * (1 - rainLevel * 0.5) : 0);
+  }
+
+  // brújula de la parte superior (sin datos nuevos: usa el mismo yaw del jugador)
+  const compassEl = $('compassStrip');
+  if (compassEl) {
+    let html = '';
+    for (let copy = 0; copy < 2; copy++) {
+      for (let d = 0; d < 360; d += 15) {
+        const x = copy * 576 + (d / 360) * 576;
+        const label = { 0: 'N', 90: 'E', 180: 'S', 270: 'O' }[d];
+        html += '<span class="tk' + (label ? ' card' : '') + '" style="left:' + x.toFixed(1) + 'px">' + (label || d) + '</span>';
+      }
+    }
+    compassEl.innerHTML = html;
+  }
+  const cntAlive = $('cntAlive'), cntKills = $('cntKills'), hudCounters = $('hudCounters');
+  const hpText = $('hpText');
+  function updateHud() {
+    if (compassEl) {
+      const deg = ((yaw * 180 / Math.PI) % 360 + 360) % 360;
+      compassEl.style.left = 'calc(50% - ' + ((deg / 360) * 576).toFixed(1) + 'px)';
+    }
+    if (hudCounters) hudCounters.style.display = mpMode ? 'none' : '';
+    if (cntAlive) cntAlive.textContent = P.alive ? '1' : '0';
+    if (cntKills) cntKills.textContent = String(kills);
+    if (hpText) hpText.textContent = 'HP ' + Math.max(0, Math.round(P.hp)) + '/100';
+  }
+
   for (const m of scene.materials) { if ('maxSimultaneousLights' in m) m.maxSimultaneousLights = 6; }
   engine.runRenderLoop(() => {
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
@@ -2719,6 +3001,8 @@
     updateDoors(dt);
     updateNPCs(dt);
     updateEnvironment(dt);
+    updateSky(dt);
+    adaptResolution(dt);
     if (mpMode) mpUpdate(dt);
     if (state === 'play' && !mpMode) {
       if (driving) updateDriving(dt); else updatePlayer(dt);
@@ -2733,6 +3017,7 @@
       torch.position.set(P.x, P.y + 1.6, P.z);
       $('hpFill').style.width = P.hp + '%';
       $('weapon').textContent = mpMode ? mpHud.weapon : driving ? 'Conduciendo' : equippedDef() ? ITEMS[equippedDef().id].name : 'Sin arma';
+      updateHud();
       $('hurt').style.opacity = String(hurtFlash * 0.9);
       hurtFlash = Math.max(0, hurtFlash - dt * 1.5);
     }

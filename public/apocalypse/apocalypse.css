@@ -286,3 +286,128 @@ input[type="range"] { accent-color: #bdbdbd; width: 55%; }
   background: rgba(18, 18, 18, 0.85);
 }
 #actions button.on { background: #3a3a3a; border-color: #888; }
+
+/* ---------- HUD estilo battle royale (remaster) ----------
+   Mismos IDs y funciones; solo cambia el aspecto y la disposición. */
+#hud { font-family: "Rajdhani", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+/* brújula superior */
+#compass {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, 42vw);
+  height: 28px;
+  overflow: hidden;
+  background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,.25));
+  border-radius: 6px;
+  pointer-events: none;
+}
+#compassStrip { position: absolute; top: 0; left: 50%; width: 1152px; height: 100%; }
+#compassStrip .tk {
+  position: absolute; top: 4px; transform: translateX(-50%);
+  font-size: 11px; color: rgba(255,255,255,.7); letter-spacing: .5px;
+}
+#compassStrip .tk::after { content: ""; display: block; width: 1px; height: 5px; margin: 2px auto 0; background: rgba(255,255,255,.6); }
+#compassStrip .tk.card { color: #fff; font-weight: 700; font-size: 14px; top: 2px; }
+#compassPin {
+  position: absolute; left: 50%; bottom: 0; width: 0; height: 0;
+  transform: translateX(-50%);
+  border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 7px solid #fff;
+}
+
+/* contadores: vivos (teal) y eliminaciones (rojo) */
+#hudCounters {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: 70px;
+  display: flex; gap: 6px;
+}
+#hudCounters .cnt {
+  display: flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 10px 0 8px;
+  color: #fff; font-weight: 700; font-size: 14px;
+  border-radius: 4px;
+}
+#hudCounters .cnt svg { width: 14px; height: 14px; }
+#hudCounters .alive { background: rgba(20, 150, 160, .85); }
+#hudCounters .kills { background: rgba(190, 30, 40, .85); }
+
+/* arma (esquina superior izquierda, debajo del botón de cámara) */
+#weapon {
+  top: max(12px, env(safe-area-inset-top));
+  left: 14px;
+  font-size: 12px; font-weight: 700; color: #fff;
+  background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 4px;
+}
+
+/* barra de vida inferior central */
+#hp {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(14px, env(safe-area-inset-bottom));
+  top: auto;
+  width: min(300px, 46vw);
+  height: 12px;
+  background: rgba(0,0,0,.6);
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 3px;
+}
+#hpFill { background: linear-gradient(90deg, #d6d6d6, #fff); }
+#hpText {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 16px);
+  color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .5px;
+  text-shadow: 0 1px 3px #000;
+}
+
+/* joystick de movimiento (abajo a la izquierda, más grande y translúcido) */
+#stick {
+  left: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: 160px; height: 160px;
+  background: rgba(10,10,10,.35);
+  border: 2px solid rgba(255,255,255,.22);
+}
+#knob {
+  width: 64px; height: 64px; margin: -32px 0 0 -32px;
+  background: radial-gradient(circle at 35% 30%, #ddd, #666);
+  border: 1px solid rgba(255,255,255,.5);
+}
+
+/* botones de acción en círculos, agrupados abajo a la derecha */
+#actions { position: absolute; inset: 0; display: block; pointer-events: none; }
+#actions button {
+  position: absolute;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 10px; font-weight: 700; letter-spacing: .3px;
+  line-height: 1.05;
+  background: rgba(14,14,14,.7);
+  border: 1.5px solid rgba(255,255,255,.28);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+}
+#actions button.on { background: rgba(255,255,255,.22); border-color: #fff; }
+/* orden de los botones en index.html: 1 correr, 2 saltar, 3 agachar, 4 golpear, 5 interactuar, 6 cámara, 7 inventario */
+#actions button:nth-child(1) { width: 56px; height: 56px; right: 150px; bottom: 178px; }
+#actions button:nth-child(2) { width: 62px; height: 62px; right: 130px; bottom: 26px; }
+#actions button:nth-child(3) { width: 62px; height: 62px; right: 22px;  bottom: 132px; }
+#actions button:nth-child(4) { width: 96px; height: 96px; right: 22px;  bottom: 22px; font-size: 12px; background: rgba(245,245,245,.92); color: #111; border-color: #fff; }
+#actions button:nth-child(5) { width: 58px; height: 58px; right: 214px; bottom: 28px; font-size: 9px; }
+#actions button:nth-child(6) { width: 46px; height: 46px; right: 12px;  top: 52px; font-size: 9px; }
+#actions button:nth-child(7) { width: 64px; height: 64px; left: 14px;  bottom: 196px; font-size: 9px; }
+
+#btnPause {
+  top: max(8px, env(safe-area-inset-top));
+  right: 12px;
+  width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  font-size: 10px; font-weight: 700;
+  background: rgba(18,18,18,.8); border: 1.5px solid rgba(255,255,255,.28);
+}

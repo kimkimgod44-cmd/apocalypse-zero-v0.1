@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="social.css">
   <link rel="stylesheet" href="terror.css">
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="profile.css">
   <style>
     #dmgDir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
     #dmgDir.show { opacity: 1; }
@@ -22,6 +23,15 @@
 </head>
 <body>
   <canvas id="scene"></canvas>
+
+  <!-- SOLO HORIZONTAL: en vertical se muestra este aviso -->
+  <div id="rotate" aria-live="polite">
+    <div>
+      <svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 18.5h4" stroke="currentColor" stroke-width="1.8"/></svg>
+      <p>Gira tu teléfono</p>
+      <span>Apocalypse Zero se juega en horizontal</span>
+    </div>
+  </div>
 
   <!-- ICONOS (sprite SVG original, sin imágenes externas) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -34,6 +44,7 @@
     <symbol id="i-bag" viewBox="0 0 24 24"><path d="M8 8V6a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="4" y="8" width="16" height="13" rx="2.5" fill="currentColor"/></symbol>
     <symbol id="i-shop" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5z" fill="currentColor"/><path d="M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="5" y="12" width="14" height="9" fill="currentColor" opacity=".85"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="3 2.3"/><circle cx="12" cy="12" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="17" cy="16" r="3" fill="currentColor"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/></symbol>
   </svg>
 
@@ -58,6 +69,7 @@
       <aside class="ff-side ff-right">
         <button data-open-profile><svg class="ico"><use href="#i-id"/></svg><span>Perfil</span></button>
         <button data-open-map><svg class="ico"><use href="#i-map"/></svg><span>Mapa</span></button>
+        <button data-ui="music" class="ff-music"><svg class="ico"><use href="#i-note"/></svg><span>Músicas 🎶</span></button>
       </aside>
 
       <div class="ff-stage">
@@ -140,14 +152,46 @@
 
   <!-- PERFIL -->
   <div id="perfil" class="flow">
-    <div class="rk-wrap">
-      <div class="rk-head"><h2>PERFIL</h2><button data-flow-close>‹ VOLVER</button></div>
-      <div id="pfBody"></div>
-      <div class="sc-row">
-        <input id="pfId" class="sc-input" inputmode="numeric" placeholder="ID de otro jugador">
-        <button id="pfSearch">CONSULTAR</button>
+    <div class="pf-shell">
+      <header class="pf-top">
+        <div class="pf-brand">CLONE XIT</div>
+        <div class="pf-title">PERFIL</div>
+        <button data-flow-close>‹ VOLVER</button>
+      </header>
+      <nav class="pf-nav">
+        <button class="on" type="button">PERFIL</button>
+        <button type="button" data-open-stats>ESTADÍSTICAS</button>
+      </nav>
+      <section class="pf-main">
+        <div class="pf-hero" aria-hidden="true"><div class="pf-fig"><div class="hd"></div><div class="ar l"></div><div class="tr"></div><div class="ar r"></div><div class="lg l"></div><div class="lg r"></div></div></div>
+        <div class="pf-card" id="pfBody"></div>
+      </section>
+      <div class="pf-search">
+        <input id="pfId" inputmode="numeric" placeholder="ID de otro jugador">
+        <button id="pfSearch" type="button">CONSULTAR</button>
       </div>
       <p class="rk-note" id="pfMsg"></p>
+    </div>
+  </div>
+
+  <!-- ESTADÍSTICAS (datos reales del servidor de cuentas) -->
+  <div id="estadisticas" class="flow">
+    <div class="pf-shell">
+      <header class="pf-top">
+        <div class="pf-brand">CLONE XIT</div>
+        <div class="pf-title">ESTADÍSTICAS</div>
+        <button data-flow-close>‹ VOLVER</button>
+      </header>
+      <div class="st-wrap">
+        <aside class="st-nav">
+          <button type="button" class="on" data-st="general">GENERAL</button>
+          <button type="button" data-st="logros">LOGROS</button>
+          <button type="button" data-st="detalles">DETALLES</button>
+        </aside>
+        <section class="st-main"><div id="stPanel"></div></section>
+        <aside class="st-fav"><div class="st-fav-title">MODO FAVORITO</div><div class="st-fav-body" id="stFav"></div></aside>
+      </div>
+      <p class="rk-note" id="stMsg"></p>
     </div>
   </div>
 
@@ -315,6 +359,28 @@
     </div>
   </div>
 
+  <!-- MÚSICAS -->
+  <div id="music" class="overlay">
+    <div class="panel mus-panel">
+      <h2>MÚSICAS 🎶</h2>
+      <p class="muted" id="musicStatus">Preparando la lista de canciones...</p>
+      <div class="mus-bar-wrap" id="musicBarWrap" hidden>
+        <div class="mus-bar"><i id="musicBar"></i></div>
+        <span id="musicBarTxt">descargando archivos... 0%</span>
+      </div>
+      <div class="mus-now" id="musicNow">Ninguna canción</div>
+      <div class="mus-ctrl">
+        <button id="musicPrev" aria-label="Anterior">⏮</button>
+        <button id="musicPlay" aria-label="Reproducir o pausar">▶</button>
+        <button id="musicNext" aria-label="Siguiente">⏭</button>
+        <button id="musicStop" aria-label="Detener">■</button>
+      </div>
+      <div id="musicList" class="mus-list"></div>
+      <button id="musicRetry" class="wide">ACTUALIZAR LISTA</button>
+      <button id="musicClose" class="wide">CERRAR</button>
+    </div>
+  </div>
+
   <!-- INVENTARIO -->
   <div id="inventory" class="overlay">
     <div class="panel">
@@ -366,6 +432,13 @@
     <div id="dmgDir"><div class="tri"></div></div>
     <div id="hp"><div id="hpFill"></div></div>
     <div id="weapon">Sin arma</div>
+    <!-- HUD tipo battle royale: brújula, contadores y barra de vida -->
+    <div id="compass"><div id="compassStrip"></div><div id="compassPin"></div></div>
+    <div id="hudCounters">
+      <span class="cnt alive"><svg class="ico"><use href="#i-users"/></svg><b id="cntAlive">1</b></span>
+      <span class="cnt kills"><svg class="ico"><use href="#i-bolt"/></svg><b id="cntKills">0</b></span>
+    </div>
+    <div id="hpText">HP 100/100</div>
     <div id="toast"></div>
     <div id="crosshair"></div>
     <button id="btnPause" data-act="pause">PAUSA</button>
@@ -383,8 +456,10 @@
     </div>
   </div>
 
+  <script>window.AZ_MUSIC_BASE = 'https://zombi-servidor.onrender.com/music/';</script>
   <script src="audio.js"></script>
   <script src="game.js"></script>
   <script src="ui.js"></script>
+  <script src="music.js"></script>
 </body>
 </html>
