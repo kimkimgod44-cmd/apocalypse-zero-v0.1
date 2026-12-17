@@ -116,7 +116,7 @@
   }
 
   // ---------- mundo: suelo, calles, edificios, árboles, restos de coches ----------
-  const WORLD = 145;
+  const WORLD = 15800; // ≈31.6 km por lado: ~1000 km² (el mundo se construye por manzanas)
   const BLOCK = 34;
 
   // ---------- texturas procedurales (solo visuales) ----------
@@ -203,13 +203,7 @@
 
   // calles: centradas en 34·k + 17, anchura 14
   const onRoad = (v) => { const u = (((v - 17) % BLOCK) + BLOCK) % BLOCK; return Math.min(u, BLOCK - u) < 8; };
-  for (let k = -5; k <= 4; k++) {
-    const c = k * BLOCK + 17;
-    const a = BABYLON.MeshBuilder.CreatePlane('roadX', { width: 14, height: WORLD * 2 }, scene);
-    a.rotation.x = Math.PI / 2; a.position.set(c, 0.02, 0); a.material = roadMatX; a.receiveShadows = true;
-    const b = BABYLON.MeshBuilder.CreatePlane('roadZ', { width: WORLD * 2, height: 14 }, scene);
-    b.rotation.x = Math.PI / 2; b.position.set(0, 0.02, c); b.material = roadMatZ; b.receiveShadows = true;
-  }
+  // (las calles se crean por manzana, en el sistema de zonas)
 
   // ---------- barrio abandonado: casas destruidas, tiendas rotas, autos chocados ----------
   const pick = (arr) => arr[(rnd() * arr.length) | 0];
@@ -365,44 +359,724 @@
     addDecal(x, z, 2.2);
   }
 
-  // manzanas: casas, tiendas o solares con escombros (la central queda libre)
-  for (let i = -3; i <= 3; i++) {
-    for (let j = -3; j <= 3; j++) {
-      if (i === 0 && j === 0) continue;
-      if (i === 2 && j === 0) continue; // lote de la iglesia
-      const cx = i * BLOCK, cz = j * BLOCK;
+  // ---------- mundo por zonas ----------
+  // Cada manzana (34 m) se genera con su propia semilla, así que el mapa es el mismo en todos los dispositivos.
+  // Solo existen en memoria las manzanas cercanas al jugador (7×7); las lejanas se descargan.
+  const LOAD_R = 3, UNLOAD_R = 4;
+  const MAXB = Math.floor(WORLD / BLOCK);
+  const blocks = new Map(); // "i,j" -> { i, j, colliders, lamps, cars, meshes, mats, inter, doors }
+  const interactables = []; // puntos de la base que se pueden usar (puertas, taquillas, terminal)
+  const doorAnims = []; // puertas de la base que se animan
+  const BASE_BLOCK = { i: -3, j: 0 };
+  let streamCi = null, streamCj = null, pending = [], cityHidden = true;
+  const blockSeed = (i, j) => {
+    const h = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 0x5bd1e995) >>> 0;
+    return (h % 2147483646) + 1;
+  };
+  // colisiones, faroles y coches globales = los de las manzanas cargadas
+  function rebuildGlobals() {
+    colliders.length = 0; lamps.length = 0; cars.length = 0; interactables.length = 0; doorAnims.length = 0;
+    for (const rec of blocks.values()) {
+      for (const c of rec.colliders) colliders.push(c);
+      for (const l of rec.lamps) lamps.push(l);
+      for (const c of rec.cars) cars.push(c);
+      for (const it of rec.inter) interactables.push(it);
+      for (const d of rec.doors) doorAnims.push(d);
+    }
+  }
+  // punto libre cerca del jugador (entre minR y maxR metros)
+  function nearSpot(minR, maxR) {
+    let x = P.x, z = P.z, t = 0;
+    do {
+      const ang = rr(0, Math.PI * 2), d = rr(minR, maxR);
+      x = clamp(P.x + Math.cos(ang) * d, -WORLD, WORLD);
+      z = clamp(P.z + Math.sin(ang) * d, -WORLD, WORLD);
+      t++;
+    } while (blocked(x, z, 1) && t < 30);
+    return [x, z];
+  }
+  function buildBlock(i, j) {
+    const cx = i * BLOCK, cz = j * BLOCK;
+    const rec = { i, j, colliders: [], lamps: [], cars: [], meshes: [], mats: [] };
+    const mb = scene.meshes.length, matb = scene.materials.length;
+    const cb = colliders.length, lb = lamps.length, carb = cars.length;
+    const ib0 = interactables.length, db0 = doorAnims.length;
+    seed = blockSeed(i, j);
+    // calles: el tramo este y el norte de la manzana
+    const ra = BABYLON.MeshBuilder.CreatePlane('roadX', { width: 14, height: BLOCK + 0.5 }, scene);
+    ra.rotation.x = Math.PI / 2; ra.position.set(cx + 17, 0.02, cz); ra.material = roadMatX; ra.receiveShadows = true;
+    const rb = BABYLON.MeshBuilder.CreatePlane('roadZ', { width: BLOCK + 0.5, height: 14 }, scene);
+    rb.rotation.x = Math.PI / 2; rb.position.set(cx, 0.02, cz + 17); rb.material = roadMatZ; rb.receiveShadows = true;
+    // la manzana (0,0) es el punto de inicio: queda libre; (2,0) es el lote de la iglesia
+    if (i === BASE_BLOCK.i && j === BASE_BLOCK.j) {
+      buildBase(cx, cz);
+    } else if (!(i === 0 && j === 0) && !(i === 2 && j === 0)) {
       const r = rnd();
       if (r < 0.5) buildHouse(cx + rr(-2, 2), cz + rr(-2, 2));
       else if (r < 0.78) buildShop(cx + rr(-1.5, 1.5), cz + rr(-1.5, 1.5));
       else buildRubble(cx, cz);
       if (rnd() < 0.5) addLamp(cx + 17 + 6.5, cz + 17 + 6.5);
     }
+    // autos chocados, cadáveres y manchas de sangre
+    if (rnd() < 0.25) wreck(cx + 17 + rr(-2.5, 2.5), cz + rr(-15, 15), 0);
+    else if (rnd() < 0.5) wreck(cx + rr(-15, 15), cz + 17 + rr(-2.5, 2.5), Math.PI / 2);
+    if (rnd() < 0.12) bodyAt(cx + rr(-14, 14), cz + rr(-14, 14));
+    if (rnd() < 0.25) addDecal(cx + rr(-16, 16), cz + rr(-16, 16));
+    // coches en las calles, de tipos distintos
+    if (rnd() < 0.03) makeCar(cx + 17, cz + rr(-14, 14), 0, (rnd() * CAR_TYPES.length) | 0);
+    if (rnd() < 0.03) makeCar(cx + rr(-14, 14), cz + 17, Math.PI / 2, (rnd() * CAR_TYPES.length) | 0);
+    // árboles y arbustos fuera de las calles
+    for (let n = 0; n < 2; n++) {
+      const x = cx + rr(-17, 17), z = cz + rr(-17, 17);
+      if (onRoad(x) || onRoad(z) || Math.hypot(x, z) < 10 || blocked(x, z, 1.5)) continue;
+      const trunk = BABYLON.MeshBuilder.CreateCylinder('trunk', { height: 4.5, diameter: 0.45, tessellation: 6 }, scene);
+      trunk.position.set(x, 2.25, z); trunk.material = M.bark; cast(trunk);
+      const crown = BABYLON.MeshBuilder.CreateSphere('crown', { diameter: rr(3, 4.5), segments: 6 }, scene);
+      crown.position.set(x, 5, z); crown.scaling.y = 0.8; crown.material = M.leaves; cast(crown);
+      addCollider(x, z, 0.5, 0.5);
+    }
+    // separar lo que ha creado esta manzana
+    rec.colliders = colliders.splice(cb);
+    rec.lamps = lamps.splice(lb);
+    rec.cars = cars.splice(carb);
+    rec.inter = interactables.splice(ib0);
+    rec.doors = doorAnims.splice(db0);
+    rec.meshes = scene.meshes.slice(mb);
+    rec.mats = scene.materials.slice(matb);
+    const vis = !cityHidden && !mpMode;
+    for (const m of rec.meshes) m.setEnabled(vis);
+    for (const c of rec.cars) c.root.setEnabled(vis);
+    blocks.set(i + ',' + j, rec);
+    return rec;
+  }
+  function unloadBlock(rec) {
+    for (const m of rec.meshes) { try { m.dispose(); } catch (e) { /* ya borrado */ } }
+    for (const c of rec.cars) { try { c.root.dispose(); } catch (e) { /* ya borrado */ } }
+    for (const d of rec.doors) { if (d.pivot) { try { d.pivot.dispose(); } catch (e) { /* ya borrado */ } } }
+    for (const m of rec.mats) {
+      try { m.dispose(); } catch (e) { /* ya borrado */ }
+      const k = facadeMats.indexOf(m);
+      if (k >= 0) facadeMats.splice(k, 1);
+    }
+    blocks.delete(rec.i + ',' + rec.j);
+  }
+  function unloadAllBlocks() {
+    for (const rec of Array.from(blocks.values())) unloadBlock(rec);
+    pending = [];
+    streamCi = streamCj = null;
+    rebuildGlobals();
+  }
+  // decide qué manzanas deben existir alrededor del jugador
+  function streamUpdate(force) {
+    const ci = Math.round(P.x / BLOCK), cj = Math.round(P.z / BLOCK);
+    if (!force && ci === streamCi && cj === streamCj) return;
+    streamCi = ci; streamCj = cj;
+    let changed = false;
+    for (const rec of Array.from(blocks.values())) {
+      if (Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj)) > UNLOAD_R) { unloadBlock(rec); changed = true; }
+    }
+    pending = [];
+    for (let di = -LOAD_R; di <= LOAD_R; di++) {
+      for (let dj = -LOAD_R; dj <= LOAD_R; dj++) {
+        const i = ci + di, j = cj + dj;
+        if (Math.abs(i) > MAXB || Math.abs(j) > MAXB || blocks.has(i + ',' + j)) continue;
+        pending.push({ i, j, d: di * di + dj * dj });
+      }
+    }
+    pending.sort((a, b) => a.d - b.d);
+    if (changed) rebuildGlobals();
+  }
+  // construye unas pocas manzanas por cuadro para no congelar el juego
+  function streamWork(budget) {
+    let n = 0;
+    while (pending.length && n < budget) {
+      const p = pending.shift();
+      if (blocks.has(p.i + ',' + p.j)) continue;
+      if (Math.max(Math.abs(p.i - streamCi), Math.abs(p.j - streamCj)) > LOAD_R) continue;
+      buildBlock(p.i, p.j);
+      n++;
+    }
+    if (n) rebuildGlobals();
+  }
+  function streamFull() {
+    streamUpdate(true);
+    while (pending.length) streamWork(64);
+  }
+  // ---------- base: garaje, sala de control, dormitorio, puertas y taquillas ----------
+  const baseMats = {
+    ceil: (() => { const m = new BABYLON.StandardMaterial('baseCeil', scene); m.emissiveColor = new BABYLON.Color3(0.75, 0.72, 0.6); m.disableLighting = true; return m; })(),
+    screen: (() => { const m = new BABYLON.StandardMaterial('baseScreen', scene); m.emissiveColor = new BABYLON.Color3(0.2, 0.6, 0.5); m.disableLighting = true; return m; })(),
+    camRed: (() => { const m = new BABYLON.StandardMaterial('baseCamRed', scene); m.emissiveColor = new BABYLON.Color3(1, 0.05, 0.05); m.disableLighting = true; return m; })(),
+    barrel: pbr('barrel', [0.22, 0.12, 0.07], 0.6, 0.5),
+    locker: pbr('locker', [0.18, 0.22, 0.2], 0.6, 0.4),
+  };
+  function buildBase(cx, cz) {
+    const X = (lx) => cx + lx, Z = (lz) => cz + lz, H = 4.2, T = 0.4;
+    // muro sólido (lx, lz = centro local; w en X, d en Z)
+    const solid = (name, w, h, d, lx, ly, lz) => {
+      addBox(name, w, h, d, M.concrete, X(lx), ly, Z(lz));
+      addCollider(X(lx), Z(lz), w, d);
+    };
+    // muros exteriores (la fachada este da a la calle); hueco de la puerta de garaje en z[-2.5, 2.5]
+    solid('bw', T, H, 20, -11, H / 2, 0);
+    solid('bn1', 12, H, T, -5, H / 2, 10); // hueco de 2 m hacia el anexo en x[1, 3]
+    solid('bn2', 6, H, T, 6, H / 2, 10);
+    solid('bnh', 2, 1, T, 2, 3.7, 10);
+    solid('bs', 20, H, T, -1, H / 2, -10);
+    solid('be1', T, H, 7.5, 9, H / 2, -6.25);
+    solid('be2', T, H, 3, 9, H / 2, 4);
+    solid('be3', T, H, 2.5, 9, H / 2, 8.75);
+    solid('bh2', T, 1.8, 2, 9, 3.3, 6.5); // dintel sobre la puerta de personal
+    // muros interiores: garaje | resto; sala de control (norte) y dormitorio (sur)
+    solid('bi1a', T, H, 8.5, 0, H / 2, -5.75);
+    solid('bi1b', T, H, 8.5, 0, H / 2, 5.75);
+    solid('bi1h', T, 1, 3, 0, 3.7, 0);
+    solid('bi2a', 3, H, T, 1.5, H / 2, 0);
+    solid('bi2b', 4, H, T, 7, H / 2, 0);
+    solid('bi2h', 2, 1, T, 4, 3.7, 0);
+    // techo y luces de techo (emisivas)
+    addBox('broof', 20.8, 0.5, 20.8, roofMat, X(-1), H + 0.25, Z(0));
+    for (const [lx, lz] of [[-7, -5], [-7, 5], [5, 5], [5, -5]]) addBox('ceil', 1.6, 0.08, 1.6, baseMats.ceil, X(lx), H - 0.12, Z(lz));
+
+    // puerta de personal: gira hacia dentro
+    const pivot = new BABYLON.TransformNode('basePivot', scene);
+    pivot.position.set(X(9), 0, Z(5.5));
+    const pdoor = addBox('basePDoor', 0.2, 2.4, 2.0, M.wood, 0, 1.2, 1);
+    pdoor.parent = pivot;
+    pdoor.position.set(0, 1.2, 1);
+    addCollider(X(9), Z(6.5), 0.4, 2.0);
+    const pcol = colliders[colliders.length - 1];
+    const pd = { mesh: pdoor, pivot, mode: 'swing', open: false, t: 0, col: pcol, saved: { x0: pcol.x0, x1: pcol.x1, z0: pcol.z0, z1: pcol.z1 } };
+    doorAnims.push(pd);
+    interactables.push({ kind: 'door', door: pd, x: X(9.6), z: Z(6.5) });
+
+    // puerta de garaje: sube
+    const gate = addBox('baseGate', 0.2, 3.4, 5, poleMat, X(9), 1.7, Z(0));
+    addCollider(X(9), Z(0), 0.4, 5);
+    const gcol = colliders[colliders.length - 1];
+    const gd = { mesh: gate, pivot: null, y0: 1.7, mode: 'slide', open: false, t: 0, col: gcol, saved: { x0: gcol.x0, x1: gcol.x1, z0: gcol.z0, z1: gcol.z1 } };
+    doorAnims.push(gd);
+    interactables.push({ kind: 'door', door: gd, x: X(9.6), z: Z(0) });
+    addBox('sgnE', 0.08, 0.6, 4, signMats[0], X(9.12), 3.7, Z(0)); // ENTRADA
+
+    // garaje (oeste): banco de trabajo, estantería, barriles y dos patrullas
+    addBox('bench', 2.4, 0.9, 0.8, M.wood, X(-9.5), 0.45, Z(-8));
+    addCollider(X(-9.5), Z(-8), 2.4, 0.8);
+    addBox('shelf', 0.5, 2.2, 2.2, M.wood, X(-10.6), 1.1, Z(-2));
+    addCollider(X(-10.6), Z(-2), 0.5, 2.2);
+    for (const [lx, lz] of [[-2.5, -8], [-1.5, -8], [-2.5, -6.8]]) {
+      const bar = BABYLON.MeshBuilder.CreateCylinder('barrel', { height: 1, diameter: 0.6, tessellation: 8 }, scene);
+      bar.position.set(X(lx), 0.5, Z(lz)); bar.material = baseMats.barrel; cast(bar);
+      addCollider(X(lx), Z(lz), 0.6, 0.6);
+    }
+    addBox('sgnG', 0.08, 0.6, 2.4, signMats[1], X(-0.22), 3.0, Z(-6)); // GARAJE
+    const iPatrulla = CAR_TYPES.findIndex((t) => t.n === 'Patrulla');
+    const iPickup = CAR_TYPES.findIndex((t) => t.n === 'Pickup');
+    makeCar(X(-8.5), Z(-2), 0, iPatrulla);
+    makeCar(X(-4.5), Z(2), 0, iPickup);
+
+    // sala de control (noreste): escritorio, monitores, cámaras y terminal
+    addBox('desk', 3, 0.8, 1.2, M.wood, X(6), 0.4, Z(8.5));
+    addCollider(X(6), Z(8.5), 3, 1.2);
+    for (let k = 0; k < 3; k++) addBox('mon', 0.9, 0.6, 0.06, baseMats.screen, X(5.1 + k * 0.9), 1.25, Z(8.1));
+    addBox('chair', 0.6, 0.5, 0.6, M.cloth, X(6), 0.45, Z(6.6));
+    for (const [lx, lz] of [[0.4, 0.4], [8.6, 0.4]]) {
+      addBox('cam', 0.3, 0.25, 0.3, poleMat, X(lx), 3.8, Z(lz));
+      addBox('camL', 0.08, 0.08, 0.08, baseMats.camRed, X(lx), 3.7, Z(lz + 0.2));
+    }
+    interactables.push({ kind: 'terminal', x: X(6), z: Z(7.2) });
+
+    // dormitorio (sureste): dos literas y taquillas
+    for (const lz of [-3, -6.5]) {
+      addBox('bunkLo', 2.0, 0.25, 0.9, M.cloth, X(2.5), 0.45, Z(lz));
+      addCollider(X(2.5), Z(lz), 2.0, 0.9);
+      addBox('bunkHi', 2.0, 0.25, 0.9, M.cloth, X(2.5), 1.6, Z(lz));
+      for (const px of [1.5, 3.5]) for (const pz of [-0.4, 0.4]) addBox('post', 0.1, 1.2, 0.1, M.wood, X(px), 1.0, Z(lz + pz));
+    }
+    for (const lz of [-9.2, -8.2, -7.2]) {
+      addBox('locker', 0.6, 2.0, 0.9, baseMats.locker, X(8.3), 1.0, Z(lz));
+      addCollider(X(8.3), Z(lz), 0.6, 0.9);
+      interactables.push({ kind: 'locker', cool: 0, x: X(7.4), z: Z(lz) });
+    }
+
+    // exterior: farol junto a la entrada
+    addLamp(X(12), Z(11));
+
+    // ---------- anexo (norte): cocina, comedor, almacén, oficina con descanso, entrenamiento ----------
+    solid('aw', T, H, 14, -11, H / 2, 17);
+    solid('an', 20, H, T, -1, H / 2, 24);
+    solid('ae1', T, H, 3, 9, H / 2, 11.5);     // z 10..13
+    solid('ae2', T, H, 9, 9, H / 2, 19.5);     // z 15..24 (puerta en z 13..15)
+    solid('ae3', T, 1.0, 2, 9, 3.7, 14);       // dintel de la puerta
+    solid('az1', 10, H, T, -6, H / 2, 17);     // pared entre filas, hueco en x[-1, 1]
+    solid('az2', 8, H, T, 5, H / 2, 17);
+    solid('av1a', T, H, 2, -3, H / 2, 11);     // cocina | comedor, hueco en z[12, 14]
+    solid('av1b', T, H, 3, -3, H / 2, 15.5);
+    solid('av2a', T, H, 2, 3, H / 2, 11);      // comedor | almacén
+    solid('av2b', T, H, 3, 3, H / 2, 15.5);
+    solid('av3a', T, H, 2, -1, H / 2, 18);     // oficina | entrenamiento, hueco en z[19, 21]
+    solid('av3b', T, H, 3, -1, H / 2, 22.5);
+    addBox('aroof', 20.8, 0.5, 14.8, roofMat, X(-1), H + 0.25, Z(17));
+    for (const [lx, lz] of [[-7, 13.5], [0, 13.5], [6, 13.5], [-6, 21], [4, 21]]) addBox('ceil', 1.6, 0.08, 1.6, baseMats.ceil, X(lx), H - 0.12, Z(lz));
+
+    // cocina
+    addBox('counter', 0.6, 0.9, 4, M.wood, X(-10.3), 0.45, Z(13.5));
+    addCollider(X(-10.3), Z(13.5), 0.6, 4);
+    addBox('fridge', 0.8, 1.9, 0.8, baseMats.locker, X(-10.3), 0.95, Z(11));
+    addCollider(X(-10.3), Z(11), 0.8, 0.8);
+    // comedor
+    addBox('table', 2.4, 0.75, 1.2, M.wood, X(0), 0.375, Z(13.5));
+    addCollider(X(0), Z(13.5), 2.4, 1.2);
+    for (const [lx, lz] of [[-1.5, 13.5], [1.5, 13.5], [0, 12.2], [0, 14.8]]) addBox('chair2', 0.5, 0.45, 0.5, M.cloth, X(lx), 0.225, Z(lz));
+    // almacén: estantería, cajas y una caja de suministros que se puede abrir
+    addBox('shelfA', 0.5, 2.2, 3, M.wood, X(8.4), 1.1, Z(12.5));
+    addCollider(X(8.4), Z(12.5), 0.5, 3);
+    addBox('crateA', 1, 1, 1, M.wood, X(7), 0.5, Z(15.5));
+    addCollider(X(7), Z(15.5), 1, 1);
+    interactables.push({ kind: 'locker', cool: 0, x: X(6.5), z: Z(12.5) });
+    interactables.push({ kind: 'shop', x: X(-9), z: Z(13.5) });
+    // oficina con zona de descanso
+    addBox('desk2', 2.4, 0.8, 1, M.wood, X(-6), 0.4, Z(22.5));
+    addCollider(X(-6), Z(22.5), 2.4, 1);
+    addBox('mon2', 0.9, 0.6, 0.06, baseMats.screen, X(-6), 1.25, Z(22.1));
+    addBox('file', 0.6, 1.4, 0.5, M.cloth, X(-10.2), 0.7, Z(20));
+    addCollider(X(-10.2), Z(20), 0.6, 0.5);
+    interactables.push({ kind: 'terminal', x: X(-6), z: Z(21.2) });
+    addBox('sofa', 2.0, 0.6, 0.9, M.cloth, X(-8), 0.3, Z(18.5));
+    addCollider(X(-8), Z(18.5), 2.0, 0.9);
+    addBox('sofaB', 2.0, 0.7, 0.2, M.cloth, X(-8), 0.65, Z(18.05));
+    // área de entrenamiento: saco y rack de pesas
+    const bag = BABYLON.MeshBuilder.CreateCylinder('bag', { height: 1.2, diameter: 0.5, tessellation: 8 }, scene);
+    bag.position.set(X(4), 2.1, Z(21)); bag.material = baseMats.barrel; cast(bag);
+    addCollider(X(4), Z(21), 0.5, 0.5);
+    addBox('rack', 2.0, 1.0, 0.6, poleMat, X(7), 0.5, Z(19.5));
+    addCollider(X(7), Z(19.5), 2.0, 0.6);
+    addBox('mat', 3, 0.05, 2, M.cloth, X(3), 0.03, Z(23));
+    // puerta exterior del anexo (hacia la calle)
+    const apivot = new BABYLON.TransformNode('annexPivot', scene);
+    apivot.position.set(X(9), 0, Z(13));
+    const adoor = addBox('annexDoor', 0.2, 2.4, 2.0, M.wood, 0, 1.2, 1);
+    adoor.parent = apivot;
+    adoor.position.set(0, 1.2, 1);
+    addCollider(X(9), Z(14), 0.4, 2);
+    const acol = colliders[colliders.length - 1];
+    const ad = { mesh: adoor, pivot: apivot, mode: 'swing', open: false, t: 0, col: acol, saved: { x0: acol.x0, x1: acol.x1, z0: acol.z0, z1: acol.z1 } };
+    doorAnims.push(ad);
+    interactables.push({ kind: 'door', door: ad, x: X(9.6), z: Z(14) });
+    addBox('sgnA', 0.08, 0.5, 3, signMats[2], X(9.12), 3.6, Z(19)); // ANEXO
+    addLamp(X(-12), Z(25));
+  }
+  function toggleDoor(d) {
+    d.open = !d.open;
+    if (d.open) Object.assign(d.col, { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 });
+    else Object.assign(d.col, d.saved);
+  }
+  function useInteractable(it) {
+    if (it.kind === 'door') {
+      toggleDoor(it.door);
+      toast(it.door.open ? 'Puerta abierta' : 'Puerta cerrada');
+      if (it.door.mode === 'slide' && it.door.open) { progress.stats.gate++; checkMissions(); }
+    } else if (it.kind === 'locker') {
+      const now = performance.now();
+      if (now < it.cool) { toast('Taquilla vacía'); return; }
+      const id = DROPS[(Math.random() * DROPS.length) | 0];
+      const res = addItem(id);
+      if (res !== 'ok') { toast(res === 'peso' ? 'Demasiado peso' : 'Inventario lleno'); return; }
+      it.cool = now + 120000;
+      toast('Encontraste: ' + ITEMS[id].name);
+    } else if (it.kind === 'shop') {
+      openShop();
+    } else if (it.kind === 'terminal') {
+      toast('Cámaras: 2 activas · Generador: apagado · Radio: estática');
+    }
+  }
+  // puertas: se mueven suavemente hacia abierto o cerrado
+  function updateDoors(dt) {
+    for (const d of doorAnims) {
+      const target = d.open ? 1 : 0;
+      const step = dt * 2.2;
+      if (d.t < target) d.t = Math.min(target, d.t + step);
+      else if (d.t > target) d.t = Math.max(target, d.t - step);
+      if (d.mode === 'swing') d.pivot.rotation.y = -d.t * Math.PI / 2;
+      else d.mesh.position.y = d.y0 + d.t * 3.4;
+    }
   }
 
-  // autos chocados en las calles
-  for (let n = 0; n < 12; n++) {
-    const k = Math.floor(rr(-5, 4));
-    if (rnd() < 0.5) wreck(k * BLOCK + 17 + rr(-2.5, 2.5), rr(-120, 120), 0);
-    else wreck(rr(-120, 120), k * BLOCK + 17 + rr(-2.5, 2.5), Math.PI / 2);
+  // ---------- personas (NPC): caminan, se sientan, trabajan y reaccionan ----------
+  const NPC_BX = BASE_BLOCK.i * BLOCK, NPC_BZ = BASE_BLOCK.j * BLOCK; // origen de la base
+  const NPC_CLOTHES = [[0.14, 0.2, 0.14], [0.3, 0.12, 0.1], [0.12, 0.14, 0.22], [0.35, 0.33, 0.25], [0.2, 0.2, 0.2]];
+  const NPC_PANTS = [[0.1, 0.1, 0.12], [0.18, 0.14, 0.1], [0.12, 0.16, 0.2]];
+  const ROLE_LINES = {
+    Guardia: ['¡Alto ahí! Identifícate.', 'La puerta de garaje se abre desde la entrada.', 'Nadie entra de noche sin permiso.'],
+    Mecánico: ['Si traes chatarra, te puedo arreglar algo.', 'Ese bate no te va a salvar en la carretera.', 'La patrulla del garaje todavía arranca.'],
+    Cocinera: ['Hay lata de comida en el almacén, pero no te la comas toda.', 'Cierra la puerta del anexo, huele a muerte allá afuera.'],
+    Superviviente: ['Hay un zombi en la esquina, ten cuidado.', '¿Tienes agua? Llevo días sin tomar.', 'En la oficina hay un sofá. Es lo único cómodo de aquí.', 'Se oyen golpes en el norte. No quiero saber qué es.'],
+    Entrenador: ['Si vas a pelear, mantén la guardia alta.', 'El saco aguanta bien, pero no te confíes.'],
+    Conductor: ['Mi auto se quedó sin gasolina dos calles atrás.', '¿Viste a esa cosa en el puente?', 'Los faros atraen zombis. Apágalos si te persiguen.'],
+    Comerciante: ['Tengo vendas, si me traes chatarra.', 'Los saqueadores se llevaron todo de la tienda.', 'Hoy no hay ofertas.'],
+  };
+  const NPC_SPECS = [
+    { name: 'Rubén', role: 'Guardia', kind: 'base', pose: 'stand', home: [NPC_BX + 10.5, NPC_BZ], yaw: -Math.PI / 2 },
+    { name: 'Tomás', role: 'Mecánico', kind: 'base', pose: 'work', home: [NPC_BX - 9.5, NPC_BZ - 6.5], yaw: Math.PI },
+    { name: 'Marta', role: 'Cocinera', kind: 'base', pose: 'work', home: [NPC_BX - 8.6, NPC_BZ + 13.5], yaw: -Math.PI / 2 },
+    { name: 'Elena', role: 'Superviviente', kind: 'base', pose: 'sit', home: [NPC_BX - 8, NPC_BZ + 18.5], yaw: 0 },
+    { name: 'Ernesto', role: 'Entrenador', kind: 'base', pose: 'work', home: [NPC_BX + 4, NPC_BZ + 19.6], yaw: 0 },
+    { name: 'Lucía', role: 'Superviviente', kind: 'street', pose: 'walk' },
+    { name: 'Mateo', role: 'Conductor', kind: 'street', pose: 'walk' },
+    { name: 'Ana', role: 'Superviviente', kind: 'street', pose: 'walk' },
+    { name: 'Javier', role: 'Comerciante', kind: 'street', pose: 'walk' },
+    { name: 'Sofía', role: 'Superviviente', kind: 'street', pose: 'walk' },
+    { name: 'Marcos', role: 'Conductor', kind: 'street', pose: 'walk' },
+  ];
+  const npcs = [];
+  function createNPCs() {
+    for (const s of NPC_SPECS) {
+      const cloth = pbr('npc-cloth-' + npcs.length, pick(NPC_CLOTHES), 0.8);
+      const pants = pbr('npc-pants-' + npcs.length, pick(NPC_PANTS), 0.85);
+      const h = buildHuman('npc', { cloth, pants, skin: M.skin, arm: cloth });
+      let x, z;
+      if (s.kind === 'base') { x = s.home[0]; z = s.home[1]; }
+      else { const sp = nearSpot(20, 70); x = sp[0]; z = sp[1]; }
+      npcs.push({
+        name: s.name, role: s.role, kind: s.kind, pose: s.pose, h,
+        x, z, home: { x, z }, yaw: s.yaw || 0,
+        state: 'idle', timer: rr(1, 4), tx: x, tz: z,
+        flee: 0, fleeYaw: 0, talkT: 0, gave: false, t: rr(0, 6),
+      });
+    }
   }
-  // cadáveres y manchas de sangre
-  for (let n = 0; n < 6; n++) bodyAt(rr(-120, 120), rr(-120, 120));
-  for (let n = 0; n < 14; n++) addDecal(rr(-130, 130), rr(-130, 130));
-
-  // árboles y arbustos fuera de las calles
-  for (let n = 0; n < 130; n++) {
-    const x = rr(-140, 140), z = rr(-140, 140);
-    if (onRoad(x) || onRoad(z) || Math.hypot(x, z) < 10 || blocked(x, z, 1.5)) continue;
-    const trunk = BABYLON.MeshBuilder.CreateCylinder('trunk', { height: 4.5, diameter: 0.45, tessellation: 6 }, scene);
-    trunk.position.set(x, 2.25, z); trunk.material = M.bark; cast(trunk);
-    const crown = BABYLON.MeshBuilder.CreateSphere('crown', { diameter: rr(3, 4.5), segments: 6 }, scene);
-    crown.position.set(x, 5, z); crown.scaling.y = 0.8; crown.material = M.leaves; cast(crown);
-    addCollider(x, z, 0.5, 0.5);
+  function npcStep(n, nx, nz) {
+    const p = pushOut(nx, nz, 0.4);
+    n.x = clamp(p[0], -WORLD, WORLD);
+    n.z = clamp(p[1], -WORLD, WORLD);
+  }
+  // los peatones y la gente que trabaja huyen si el jugador ataca cerca
+  function scareNPCs(x, z, r) {
+    for (const n of npcs) {
+      if (n.role === 'Guardia') continue; // el guardia se queda en su puesto
+      if (Math.hypot(n.x - x, n.z - z) < r) {
+        n.flee = 5;
+        n.fleeYaw = Math.atan2(n.x - x, n.z - z);
+        n.state = 'idle';
+      }
+    }
+  }
+  function npcInteract(n) {
+    n.talkT = 4;
+    progress.stats.talks++;
+    checkMissions();
+    n.yaw = Math.atan2(P.x - n.x, P.z - n.z);
+    toast(n.name + ' (' + n.role + '): ' + pick(ROLE_LINES[n.role]));
+    if (!n.gave && (n.role === 'Superviviente' || n.role === 'Comerciante')) {
+      if (addItem('water') === 'ok') { n.gave = true; toast('Te dio agua embotellada'); }
+    }
+  }
+  function updateNPCs(dt) {
+    const on = state === 'play' && !mpMode;
+    for (const n of npcs) {
+      if (!on) { n.h.root.setEnabled(false); continue; }
+      let d = Math.hypot(n.x - P.x, n.z - P.z);
+      if (n.kind === 'street' && d > 180) {
+        // peatón lejano: reaparece cerca del jugador
+        const sp = nearSpot(30, 90);
+        n.x = sp[0]; n.z = sp[1]; n.home = { x: n.x, z: n.z };
+        n.state = 'idle'; n.timer = rr(1, 3); n.flee = 0;
+        d = Math.hypot(n.x - P.x, n.z - P.z);
+      }
+      const visible = d < 160;
+      n.h.root.setEnabled(visible);
+      if (!visible) continue;
+      n.t += dt;
+      n.talkT = Math.max(0, n.talkT - dt);
+      let moving = false, amp = 0.6;
+      if (n.flee > 0) {
+        // huye del jugador
+        n.flee -= dt;
+        npcStep(n, n.x + Math.sin(n.fleeYaw) * 3.2 * dt, n.z + Math.cos(n.fleeYaw) * 3.2 * dt);
+        n.yaw = n.fleeYaw; moving = true; amp = 1.0;
+      } else if (n.kind === 'street' && n.talkT <= 0) {
+        if (n.state === 'walk') {
+          const dx = n.tx - n.x, dz = n.tz - n.z, dd = Math.hypot(dx, dz);
+          if (dd < 0.3) { n.state = 'idle'; n.timer = rr(2, 5); }
+          else {
+            const st = Math.min(dd, 1.2 * dt);
+            npcStep(n, n.x + (dx / dd) * st, n.z + (dz / dd) * st);
+            n.yaw = Math.atan2(dx, dz); moving = true;
+          }
+        } else {
+          n.timer -= dt;
+          if (n.timer <= 0) {
+            const a = rr(0, Math.PI * 2), r = rr(3, 14);
+            n.tx = n.home.x + Math.cos(a) * r; n.tz = n.home.z + Math.sin(a) * r;
+            n.state = 'walk';
+          }
+        }
+      }
+      // reacción: mira al jugador cuando está cerca o le habla
+      if (!moving && n.flee <= 0 && (d < 7 || n.talkT > 0)) n.yaw = Math.atan2(P.x - n.x, P.z - n.z);
+      const h = n.h;
+      if (n.pose === 'sit') {
+        h.root.position.set(n.x, 0.42, n.z); h.root.rotation.y = n.yaw;
+        h.legL.rotation.x = -1.5; h.legR.rotation.x = -1.5;
+        h.armL.rotation.x = -0.4; h.armR.rotation.x = -0.4;
+      } else if (n.pose === 'work' && n.flee <= 0 && n.talkT <= 0) {
+        h.root.position.set(n.x, 0, n.z); h.root.rotation.y = n.yaw;
+        const s = Math.sin(n.t * 5);
+        h.armR.rotation.x = -0.9 + s * 0.5; h.armL.rotation.x = -0.9 - s * 0.5;
+        h.legL.rotation.x = 0; h.legR.rotation.x = 0;
+      } else {
+        h.root.position.set(n.x, 0, n.z); h.root.rotation.y = n.yaw;
+        animateHuman(h, n.t * 6, moving ? amp : 0, false);
+      }
+    }
   }
 
-  const cityMeshes = scene.meshes.slice(); // todo lo construido hasta aquí es la ciudad
-  const localColliders = colliders.slice(); // para volver al barrio local al salir de una sala
-  const localLamps = lamps.slice();
+  // ---------- cinemática de introducción (solo la primera vez) ----------
+  const INTRO_KEY = 'apocalypse-zero:intro';
+  const INTRO_DUR = 18000;
+  let introActive = false, introT0 = 0, introLayer = null, introCap = null, introCapText = '';
+  let introDone = false;
+  try { introDone = localStorage.getItem(INTRO_KEY) === '1'; } catch (e) { introDone = false; }
+  // recorrido de cámara por la base, desde el aire hasta la entrada
+  const INTRO_PATH = [
+    { t: 0, p: [-150, 45, -70], l: [-102, 0, 0] },
+    { t: 0.3, p: [-132, 20, -38], l: [-102, 2, 0] },
+    { t: 0.55, p: [-112, 5, -12], l: [-110, 1.2, -6] },
+    { t: 0.8, p: [-84, 3.2, 6], l: [-96, 1.6, 0] },
+    { t: 1, p: [-78, 16, 42], l: [-102, 0, 4] },
+  ];
+  const INTRO_CAPS = [
+    [0.04, 'APOCALYPSE ZERO'],
+    [0.3, 'Nadie sabe qué pasó en la ciudad.'],
+    [0.55, 'Aquí todavía hay gente que resiste.'],
+    [0.8, 'Sobrevive.'],
+  ];
+  function introPose(f) {
+    let i = 0;
+    while (i < INTRO_PATH.length - 2 && f > INTRO_PATH[i + 1].t) i++;
+    const a = INTRO_PATH[i], b = INTRO_PATH[i + 1];
+    let u = clamp((f - a.t) / (b.t - a.t), 0, 1);
+    u = u * u * (3 - 2 * u); // suavizado
+    const mix = (p, q) => [0, 1, 2].map((k) => p[k] + (q[k] - p[k]) * u);
+    return { p: mix(a.p, b.p), l: mix(a.l, b.l) };
+  }
+  function startIntro() {
+    introActive = true;
+    introT0 = performance.now();
+    const layer = document.createElement('div');
+    layer.style.cssText = 'position:fixed;inset:0;z-index:50;cursor:pointer;';
+    const bar = (css) => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:absolute;left:0;right:0;background:#000;' + css;
+      return d;
+    };
+    layer.appendChild(bar('top:0;height:11vh;'));
+    const bottom = bar('bottom:0;height:11vh;display:flex;align-items:center;justify-content:center;');
+    introCap = document.createElement('div');
+    introCap.style.cssText = 'color:#d8d2c4;font:18px Georgia,serif;letter-spacing:.08em;text-align:center;padding:0 16px;text-shadow:0 0 8px #000;';
+    bottom.appendChild(introCap);
+    layer.appendChild(bottom);
+    const hint = document.createElement('div');
+    hint.textContent = 'Toca para saltar';
+    hint.style.cssText = 'position:absolute;right:14px;top:calc(11vh + 6px);color:#8a8475;font:12px sans-serif;text-shadow:0 0 6px #000;';
+    layer.appendChild(hint);
+    layer.addEventListener('click', endIntro);
+    document.body.appendChild(layer);
+    introLayer = layer;
+    introCapText = '';
+    setState('intro');
+  }
+  function updateIntroCaption(f) {
+    let text = '';
+    for (const [t, s] of INTRO_CAPS) if (f >= t) text = s;
+    if (text !== introCapText) { introCapText = text; introCap.textContent = text; }
+  }
+  function endIntro() {
+    if (!introActive) return;
+    introActive = false;
+    introDone = true;
+    try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) { /* ignorar */ }
+    if (introLayer) { introLayer.remove(); introLayer = null; }
+    startRun();
+  }
+
+  // ---------- dinero, tienda, misiones y guardado ----------
+  const SAVE_KEY = 'apocalypse-zero:progress';
+  const progress = { coins: 0, totalKills: 0, stats: { pickups: 0, talks: 0, gate: 0 }, done: {} };
+  function loadProgress() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+      progress.coins = d.coins | 0;
+      progress.totalKills = d.totalKills | 0;
+      Object.assign(progress.stats, d.stats || {});
+      Object.assign(progress.done, d.done || {});
+    } catch (e) { /* sin almacenamiento: se empieza de cero */ }
+  }
+  function saveProgress() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (e) { /* ignorar */ }
+  }
+  const SHOP_ITEMS = [
+    { id: 'water', price: 4 }, { id: 'food', price: 6 }, { id: 'bandage', price: 12 },
+    { id: 'wrench', price: 25 }, { id: 'jacket', price: 40 },
+  ];
+  const SELL_PRICE = { scrap: 3 };
+  const MISSIONS = [
+    { id: 'kills10', text: 'Elimina 10 zombis', goal: 10, get: () => progress.totalKills, reward: 40 },
+    { id: 'pick3', text: 'Recoge 3 objetos del suelo', goal: 3, get: () => progress.stats.pickups, reward: 25 },
+    { id: 'talk3', text: 'Habla con 3 personas', goal: 3, get: () => progress.stats.talks, reward: 30 },
+    { id: 'gate', text: 'Abre la puerta de garaje', goal: 1, get: () => progress.stats.gate, reward: 20 },
+  ];
+  function checkMissions() {
+    let changed = false;
+    for (const m of MISSIONS) {
+      if (progress.done[m.id] || m.get() < m.goal) continue;
+      progress.done[m.id] = true;
+      progress.coins += m.reward;
+      changed = true;
+      toast('Misión cumplida: ' + m.text + ' (+' + m.reward + ' monedas)');
+    }
+    if (changed) saveProgress();
+  }
+  function openShop() { invReturn = 'play'; setState('shop'); renderShop(); }
+  function buyItem(id) {
+    const s = SHOP_ITEMS.find((x) => x.id === id);
+    if (progress.coins < s.price) { toast('No tienes suficientes monedas'); return; }
+    const res = addItem(id);
+    if (res !== 'ok') { toast(res === 'peso' ? 'Demasiado peso' : 'Inventario lleno'); return; }
+    progress.coins -= s.price;
+    saveProgress();
+    renderShop();
+    toast('Compraste ' + ITEMS[id].name);
+  }
+  function sellStack(stack) {
+    const price = SELL_PRICE[stack.id];
+    if (!price) return;
+    removeOne(stack);
+    progress.coins += price;
+    saveProgress();
+    renderShop();
+    toast('Vendiste por ' + price + ' monedas');
+  }
+  function fillTable(box, head, rows) {
+    box.textContent = '';
+    const tbl = document.createElement('table');
+    tbl.className = 'tbl';
+    const tr0 = document.createElement('tr');
+    for (const h of head) { const th = document.createElement('th'); th.textContent = h; tr0.appendChild(th); }
+    const thead = document.createElement('thead');
+    thead.appendChild(tr0);
+    tbl.appendChild(thead);
+    const tb = document.createElement('tbody');
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      for (const c of r) {
+        const td = document.createElement('td');
+        if (c instanceof Node) td.appendChild(c); else td.textContent = c;
+        tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    }
+    tbl.appendChild(tb);
+    box.appendChild(tbl);
+  }
+  function smallBtn(label, fn) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function renderShop() {
+    $('shopCoins').textContent = 'Monedas: ' + progress.coins;
+    fillTable($('shopBuy'), ['Objeto', 'Precio', ''],
+      SHOP_ITEMS.map((s) => [ITEMS[s.id].name, s.price + ' mon.', smallBtn('COMPRAR', () => buyItem(s.id))]));
+    const sellable = inventory.filter((st) => SELL_PRICE[st.id]);
+    fillTable($('shopSell'), ['Objeto', 'Cantidad', ''],
+      sellable.length
+        ? sellable.map((st) => [ITEMS[st.id].name, 'x' + st.qty, smallBtn('VENDER ' + SELL_PRICE[st.id], () => sellStack(st))])
+        : [['No tienes nada que vender', '', '']]);
+    fillTable($('shopMissions'), ['Misión', 'Progreso', 'Estado'],
+      MISSIONS.map((m) => [m.text, Math.min(m.get(), m.goal) + ' / ' + m.goal, progress.done[m.id] ? 'Completada' : 'En curso']));
+  }
+  document.querySelectorAll('[data-close-shop]').forEach((b) => {
+    b.addEventListener('click', () => setState(invReturn));
+  });
+
+  // ---------- día y noche, clima dinámico ----------
+  const DAY_LEN = 720; // segundos reales por día (12 minutos)
+  let dayT = 0.3; // 0 = medianoche, 0.25 = amanecer, 0.5 = mediodía, 0.75 = atardecer
+  let weather = 'clear', weatherT = 90, rainLevel = 0, rainTarget = 0;
+  const rainNode = new BABYLON.TransformNode('rainNode', scene);
+  rainNode.position.set(0, 12, 0);
+  const rainTex = new BABYLON.DynamicTexture('rainTex', { width: 32, height: 32 }, scene, false);
+  {
+    const c = rainTex.getContext();
+    c.clearRect(0, 0, 32, 32);
+    const grd = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = grd;
+    c.fillRect(0, 0, 32, 32);
+    rainTex.hasAlpha = true;
+    rainTex.update();
+  }
+  const rain = new BABYLON.ParticleSystem('rain', config.quality === 'low' ? 300 : 900, scene);
+  rain.particleTexture = rainTex;
+  rain.emitter = rainNode;
+  rain.minEmitBox = new BABYLON.Vector3(-16, 0, -16);
+  rain.maxEmitBox = new BABYLON.Vector3(16, 0, 16);
+  rain.direction1 = new BABYLON.Vector3(-0.8, -12, -0.4);
+  rain.direction2 = new BABYLON.Vector3(0.8, -14, 0.4);
+  rain.minEmitPower = 1; rain.maxEmitPower = 1.2;
+  rain.minSize = 0.03; rain.maxSize = 0.06;
+  rain.minLifeTime = 0.6; rain.maxLifeTime = 0.9;
+  rain.color1 = new BABYLON.Color4(0.75, 0.8, 0.85, 0.45);
+  rain.color2 = new BABYLON.Color4(0.6, 0.65, 0.7, 0.3);
+  rain.emitRate = 0;
+  rain.start();
+  const SKY_NIGHT = [0.03, 0.04, 0.07], SKY_DAY = [0.42, 0.45, 0.48];
+  function updateEnvironment(dt) {
+    const running = state === 'play' && !mpMode;
+    if (running) {
+      dayT = (dayT + dt / DAY_LEN) % 1;
+      weatherT -= dt;
+      if (weatherT <= 0) {
+        const r = Math.random();
+        const prev = weather;
+        weather = r < 0.55 ? 'clear' : r < 0.8 ? 'cloud' : 'rain';
+        rainTarget = weather === 'rain' ? 1 : 0;
+        weatherT = 90 + Math.random() * 110;
+        if (prev !== 'rain' && weather === 'rain') toast('Empieza a llover');
+        else if (prev === 'rain' && weather !== 'rain') toast('Deja de llover');
+      }
+    }
+    rainLevel += (rainTarget - rainLevel) * Math.min(1, dt * 0.5);
+    // el sol sigue la hora del día: sale a las 6, llega arriba al mediodía y se pone a las 18
+    const e = Math.sin((dayT - 0.25) * Math.PI * 2);
+    const daylight = clamp((e + 0.12) / 0.3, 0, 1);
+    sun.direction.set(-0.5, -Math.max(0.2, e), -0.35);
+    sun.intensity = 0.45 * daylight * (1 - rainLevel * 0.4);
+    hemi.intensity = 0.12 + 0.33 * daylight - rainLevel * 0.05;
+    const k = (1 - rainLevel * 0.25);
+    const f = (i) => (SKY_NIGHT[i] + (SKY_DAY[i] - SKY_NIGHT[i]) * daylight) * k;
+    scene.fogColor = new BABYLON.Color3(f(0), f(1), f(2));
+    scene.fogDensity = (config.quality === 'low' ? 0.03 : 0.02) * (1 + rainLevel * 0.6);
+    rainNode.position.set(P.x, 12, P.z);
+    rain.emitRate = config.quality === 'low' ? 0 : (running || inRun() ? 520 * rainLevel : 0);
+  }
+
+  // zombis y objetos que se quedan muy lejos reaparecen cerca del jugador
+  function respawnFar() {
+    for (const p of pickups) {
+      if (Math.hypot(p.x - P.x, p.z - P.z) > 180) {
+        const s = nearSpot(30, 120);
+        p.x = s[0]; p.z = s[1];
+        p.mesh.position.set(s[0], 0.2, s[1]);
+      }
+    }
+    for (const z of zombies) {
+      if (!z.dead && Math.hypot(z.x - P.x, z.z - P.z) > 200) reviveZombie(z);
+    }
+  }
 
   // ---------- personajes (esqueleto simple con articulaciones) ----------
   function part(parent, name, w, h, d, mat, x, y, z) {
@@ -471,8 +1145,8 @@
 
   const pickups = [];
   function spawnPickup(id) {
-    let x, z, tries = 0;
-    do { x = rr(-120, 120); z = rr(-120, 120); tries++; } while (blocked(x, z, 1) && tries < 30);
+    const sp = nearSpot(30, 120);
+    const x = sp[0], z = sp[1];
     const mesh = BABYLON.MeshBuilder.CreateBox('pickup', { size: 0.4 }, scene);
     mesh.position.set(x, 0.2, z);
     mesh.material = M.pickup;
@@ -551,9 +1225,8 @@
     }
   }
   function reviveZombie(z) {
-    let x, zz, tries = 0;
-    do { x = rr(-130, 130); zz = rr(-130, 130); tries++; }
-    while ((Math.hypot(x - P.x, zz - P.z) < 28 || blocked(x, zz, 1)) && tries < 40);
+    const sp = nearSpot(28, 110);
+    const x = sp[0], zz = sp[1];
     z.x = x; z.z = zz; z.home = { x, z: zz }; z.tx = x; z.tz = zz; z.wt = 0;
     z.hp = z.def.hp; z.dead = false; z.state = 'wander'; z.cool = 0; z.flash = 0; z.alertT = 0;
     z.h.root.setEnabled(true);
@@ -605,6 +1278,10 @@
     z.dead = true; z.respawn = 20;
     z.h.root.setEnabled(false);
     kills++; score += 100;
+    progress.totalKills++;
+    progress.coins += Math.round(3 + Math.random() * 9);
+    checkMissions();
+    saveProgress();
     toast('Zombi eliminado');
   }
 
@@ -613,31 +1290,66 @@
   let driving = null; // auto en el que vas (null = a pie)
   const tireMat = pbr('tire', [0.04, 0.04, 0.04], 0.9);
   const glassMat = pbr('glass', [0.05, 0.07, 0.09], 0.15, 0.6);
-  const CAR_COLORS = [[0.12, 0.12, 0.14], [0.32, 0.32, 0.34], [0.3, 0.06, 0.06], [0.5, 0.5, 0.53]];
-  function makeCar(x, z, yaw, colorIdx) {
+  // Tipos de auto: cada uno con carrocería, cabina y conducción propias.
+  // body: [ancho, alto, largo], y0: altura de la base, cab: [ancho, alto, largo, z, y] de la cabina
+  const CAR_TYPES = [
+    { n: 'Sedán', body: [2.0, 0.8, 4.4], y0: 0.3, cab: [1.8, 0.7, 2.3, -0.2, 1.4], col: [0.32, 0.32, 0.34], vmax: 15, acc: 12 },
+    { n: 'Deportivo', body: [2.0, 0.55, 4.3], y0: 0.25, cab: [1.5, 0.5, 1.8, -0.3, 1.05], col: [0.55, 0.05, 0.05], vmax: 21, acc: 18, wr: 0.36 },
+    { n: 'Muscle car', body: [2.1, 0.75, 4.6], y0: 0.3, cab: [1.7, 0.6, 2.0, -0.45, 1.35], col: [0.08, 0.1, 0.18], vmax: 18, acc: 16, stripe: true },
+    { n: 'SUV', body: [2.2, 1.0, 4.6], y0: 0.35, cab: [2.0, 0.75, 3.0, -0.2, 1.7], col: [0.2, 0.26, 0.18], vmax: 14, acc: 11, wr: 0.45 },
+    { n: 'Pickup', body: [2.1, 0.7, 3.6], y0: 0.35, cab: [2.0, 0.7, 1.7, 0.7, 1.4], col: [0.55, 0.1, 0.08], vmax: 14, acc: 11, wr: 0.45 },
+    { n: 'Patrulla', body: [2.0, 0.8, 4.4], y0: 0.3, cab: [1.8, 0.7, 2.3, -0.2, 1.4], col: [0.05, 0.08, 0.12], vmax: 19, acc: 16, lightbar: true },
+    { n: 'Furgoneta', body: [2.2, 1.5, 4.8], y0: 0.3, cab: [2.1, 0.45, 4.6, 0, 1.85], col: [0.78, 0.78, 0.74], vmax: 12, acc: 9, wr: 0.42 },
+    { n: 'Camión', body: [2.4, 1.8, 3.4], y0: 0.45, cab: [2.3, 1.1, 1.6, 1.5, 1.55], col: [0.2, 0.3, 0.42], vmax: 11, acc: 8, wr: 0.5 },
+    { n: 'Clásico', body: [1.9, 0.85, 4.6], y0: 0.3, cab: [1.7, 0.7, 2.2, -0.3, 1.45], col: [0.55, 0.42, 0.18], vmax: 13, acc: 10 },
+    { n: 'Hatchback', body: [1.8, 0.75, 3.7], y0: 0.3, cab: [1.6, 0.65, 2.0, -0.35, 1.35], col: [0.15, 0.4, 0.5], vmax: 16, acc: 14 },
+  ];
+  const carParts = {
+    stripe: new BABYLON.StandardMaterial('carStripe', scene),
+    redL: new BABYLON.StandardMaterial('polRed', scene),
+    blueL: new BABYLON.StandardMaterial('polBlue', scene),
+  };
+  carParts.stripe.diffuseColor = new BABYLON.Color3(0.9, 0.85, 0.7);
+  carParts.stripe.specularColor = BABYLON.Color3.Black();
+  carParts.redL.emissiveColor = new BABYLON.Color3(1, 0.1, 0.08);
+  carParts.redL.diffuseColor = BABYLON.Color3.Black();
+  carParts.blueL.emissiveColor = new BABYLON.Color3(0.1, 0.3, 1);
+  carParts.blueL.diffuseColor = BABYLON.Color3.Black();
+  function makeCar(x, z, yaw, typeIdx) {
+    const T = CAR_TYPES[typeIdx % CAR_TYPES.length];
     const root = new BABYLON.TransformNode('car', scene);
-    const mat = pbr('car-body-' + cars.length, CAR_COLORS[colorIdx % CAR_COLORS.length], 0.45, 0.4);
-    part(root, 'car-body', 2.0, 0.8, 4.2, mat, 0, 0.7, 0);
-    part(root, 'car-cabin', 1.8, 0.7, 2.2, glassMat, 0, 1.4, -0.2);
-    for (const [wx, wz] of [[-1, -1.4], [1, -1.4], [-1, 1.4], [1, 1.4]]) {
-      const w = BABYLON.MeshBuilder.CreateCylinder('wheel', { height: 0.4, diameter: 0.8, tessellation: 10 }, scene);
+    const mat = pbr('car-body-' + cars.length, T.col, 0.45, 0.4);
+    const [bw, bh, bl] = T.body;
+    const bY = T.y0;
+    part(root, 'car-body', bw, bh, bl, mat, 0, bY + bh / 2, 0);
+    const [cw, ch, cl, cz, cy] = T.cab;
+    part(root, 'car-cabin', cw, ch, cl, glassMat, 0, cy, cz);
+    if (T.stripe) part(root, 'car-stripe', 0.5, 0.03, bl * 0.9, carParts.stripe, 0, bY + bh + 0.01, 0);
+    if (T.lightbar) {
+      part(root, 'car-bar', 0.35, 0.12, 0.25, carParts.redL, -0.3, cy + ch / 2 + 0.08, cz);
+      part(root, 'car-bar', 0.35, 0.12, 0.25, carParts.blueL, 0.3, cy + ch / 2 + 0.08, cz);
+    }
+    const wr = T.wr || 0.4;
+    for (const [wx, wz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const w = BABYLON.MeshBuilder.CreateCylinder('wheel', { height: 0.4, diameter: wr * 2, tessellation: 10 }, scene);
       w.rotation.z = Math.PI / 2;
       w.parent = root;
-      w.position.set(wx, 0.4, wz);
+      w.position.set(wx * (bw / 2 - 0.02), wr, wz * (bl / 2 - 0.7));
       w.material = tireMat;
       cast(w);
     }
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
-    part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, -0.6, 0.75, 2.1);
-    part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, 0.6, 0.75, 2.1);
-    const car = { root, x, z, yaw, speed: 0 };
+    part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, -bw * 0.3, bY + bh * 0.5, bl / 2 + 0.02);
+    part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, bw * 0.3, bY + bh * 0.5, bl / 2 + 0.02);
+    const car = { root, x, z, yaw, speed: 0, type: T };
     cars.push(car);
     return car;
   }
   function enterCar(car) {
     driving = car;
     car.speed = 0;
+    toast(car.type.n);
     syncPlayerVisible();
   }
   function exitCar() {
@@ -658,10 +1370,11 @@
     jumpReq = false; // no hay saltos dentro del auto
     const throttle = clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y, -1, 1);
     const steer = clamp((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, -1, 1);
-    if (throttle > 0.05) c.speed = Math.min(16, c.speed + 14 * throttle * dt);
+    const T = c.type;
+    if (throttle > 0.05) c.speed = Math.min(T.vmax, c.speed + T.acc * throttle * dt);
     else if (throttle < -0.05) c.speed = Math.max(-6, c.speed + 10 * throttle * dt);
     else c.speed *= Math.max(0, 1 - 2.5 * dt); // rozamiento
-    if (Math.abs(c.speed) > 0.05) c.yaw += steer * (c.speed / 16) * 1.8 * dt * Math.sign(c.speed);
+    if (Math.abs(c.speed) > 0.05) c.yaw += steer * (c.speed / T.vmax) * 1.8 * dt * Math.sign(c.speed);
     const nx = c.x + Math.sin(c.yaw) * c.speed * dt;
     const nz = c.z + Math.cos(c.yaw) * c.speed * dt;
     const p = pushOut(nx, nz, 1.3);
@@ -743,6 +1456,7 @@
       }
     }
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    scareNPCs(P.x, P.z, 8);
     let hit = false;
     for (const z of zombies) {
       if (z.dead) continue;
@@ -767,6 +1481,19 @@
       if (d < nd) { nd = d; nearCar = c; }
     }
     if (nearCar) { enterCar(nearCar); toast('Conduces. INTERACTUAR para bajar.'); return; }
+    let bi = null, bdi = 2.2;
+    for (const it of interactables) {
+      const d = Math.hypot(it.x - P.x, it.z - P.z);
+      if (d < bdi) { bdi = d; bi = it; }
+    }
+    if (bi) { useInteractable(bi); return; }
+    let nn = null, dn = 2.6;
+    for (const n of npcs) {
+      if (!n.h.root.isEnabled()) continue;
+      const d = Math.hypot(n.x - P.x, n.z - P.z);
+      if (d < dn) { dn = d; nn = n; }
+    }
+    if (nn) { npcInteract(nn); return; }
     let best = null, bd = 2.5;
     for (const p of pickups) {
       const d = Math.hypot(p.x - P.x, p.z - P.z);
@@ -778,6 +1505,8 @@
     best.mesh.dispose();
     pickups.splice(pickups.indexOf(best), 1);
     toast('Recogido: ' + ITEMS[best.id].name);
+    progress.stats.pickups++;
+    checkMissions();
   }
 
   function useStack(stack) {
@@ -811,22 +1540,25 @@
   }
 
   // ---------- estado y pantallas ----------
-  const OVERLAYS = { menu: 'menu', config: 'config', pause: 'pause', inv: 'inventory', dead: 'dead' };
-  function inRun() { return state === 'play' || state === 'pause' || state === 'inv' || state === 'dead'; }
+  const OVERLAYS = { menu: 'menu', config: 'config', pause: 'pause', inv: 'inventory', dead: 'dead', shop: 'shop' };
+  function inRun() { return state === 'play' || state === 'pause' || state === 'inv' || state === 'dead' || state === 'shop'; }
   function syncPlayerVisible() {
     const lobby = state === 'menu' || state === 'config';
     human.root.setEnabled(lobby || (inRun() && camMode === 'third' && !driving));
   }
   function setLobby(on) {
     document.body.classList.toggle('lobby', on);
-    cityMeshes.forEach((m) => m.setEnabled(!on && !mpMode));
-    cars.forEach((c) => c.root.setEnabled(!on && !mpMode));
+    cityHidden = on;
+    for (const rec of blocks.values()) {
+      for (const m of rec.meshes) m.setEnabled(!on && !mpMode);
+      for (const c of rec.cars) c.root.setEnabled(!on && !mpMode);
+    }
     pickups.forEach((p) => p.mesh.setEnabled(!on && !mpMode));
     zombies.forEach((z) => z.h.root.setEnabled(!on && !z.dead && !mpMode));
     torch.intensity = on || config.quality === 'low' ? 0 : 0.6;
   }
   function setState(s) {
-    if (s === 'menu') { endRun('quit'); if (mpMode) mpLeave(); }
+    if (s === 'menu') { endRun('quit'); if (mpMode) mpLeave(); saveProgress(); }
     state = s;
     for (const id of Object.values(OVERLAYS)) $(id).classList.toggle('open', OVERLAYS[s] === id);
     $('hud').classList.toggle('open', inRun());
@@ -839,6 +1571,7 @@
   function openInventory(from) { invReturn = from; setState('inv'); }
 
   function startRun() {
+    if (!introDone) { startIntro(); return; }
     P.x = 0; P.z = 12; P.y = 0; P.vy = 0; P.hp = 100; P.alive = true; P.crouch = false; P.scale = 1;
     yaw = 0; pitch = 0.1; kills = 0; score = 0;
     for (const p of pickups) p.mesh.dispose();
@@ -853,7 +1586,7 @@
   }
 
   function renderInventory() {
-    $('invStats').textContent = 'Peso ' + invWeight().toFixed(1) + ' / ' + MAX_W + ' kg · Espacios ' + inventory.length + ' / ' + MAX_SLOTS;
+    $('invStats').textContent = 'Peso ' + invWeight().toFixed(1) + ' / ' + MAX_W + ' kg · Espacios ' + inventory.length + ' / ' + MAX_SLOTS + ' · Monedas ' + progress.coins;
     const list = $('invList');
     list.textContent = '';
     if (!inventory.length) {
@@ -1310,24 +2043,21 @@
   let mapZoom = 1, mapCx = 0, mapCz = 0;
   function drawMap() {
     const S = mapCanvas.width;
-    const k = S / ((WORLD * 2) / mapZoom);
+    const span = 900 / mapZoom; // metros que cabe en el minimapa
+    const k = S / span;
     const X = (x) => (x - mapCx) * k + S / 2;
     const Y = (z) => (z - mapCz) * k + S / 2;
     mctx.fillStyle = '#0b0c0a';
     mctx.fillRect(0, 0, S, S);
-    // calles y líneas centrales
+    // calles y líneas centrales (solo las que caen en la vista)
+    const kx0 = Math.floor((mapCx - span / 2) / BLOCK) - 1, kx1 = Math.ceil((mapCx + span / 2) / BLOCK) + 1;
+    const kz0 = Math.floor((mapCz - span / 2) / BLOCK) - 1, kz1 = Math.ceil((mapCz + span / 2) / BLOCK) + 1;
     mctx.fillStyle = '#26282a';
-    for (let c = -5; c <= 4; c++) {
-      const v = c * BLOCK + 17;
-      mctx.fillRect(X(v - 7), 0, 14 * k, S);
-      mctx.fillRect(0, Y(v - 7), S, 14 * k);
-    }
+    for (let c = kx0; c <= kx1; c++) mctx.fillRect(X(c * BLOCK + 17 - 7), 0, 14 * k, S);
+    for (let c = kz0; c <= kz1; c++) mctx.fillRect(0, Y(c * BLOCK + 17 - 7), S, 14 * k);
     mctx.fillStyle = '#5d5a46';
-    for (let c = -5; c <= 4; c++) {
-      const v = c * BLOCK + 17;
-      mctx.fillRect(X(v) - 1, 0, 2, S);
-      mctx.fillRect(0, Y(v) - 1, S, 2);
-    }
+    for (let c = kx0; c <= kx1; c++) mctx.fillRect(X(c * BLOCK + 17) - 1, 0, 2, S);
+    for (let c = kz0; c <= kz1; c++) mctx.fillRect(0, Y(c * BLOCK + 17) - 1, S, 2);
     // edificios (grandes, con borde) y árboles (puntos verdes)
     for (const b of colliders) {
       const w = b.x1 - b.x0, d = b.z1 - b.z0;
@@ -1452,6 +2182,15 @@
   }
 
   function updateCamera() {
+    if (state === 'intro') {
+      const f = clamp((performance.now() - introT0) / INTRO_DUR, 0, 1);
+      const pose = introPose(f);
+      cam.position.set(pose.p[0], pose.p[1], pose.p[2]);
+      cam.setTarget(new BABYLON.Vector3(pose.l[0], pose.l[1], pose.l[2]));
+      updateIntroCaption(f);
+      if (f >= 1) endIntro();
+      return;
+    }
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const dx = Math.sin(yaw) * cp, dy = sp, dz = Math.cos(yaw) * cp;
     if (!inRun()) {
@@ -1663,6 +2402,7 @@
     if (best) mpSend({ t: 'grab', i: best[0] }); else toast('Nada cerca');
   }
   function mpLeave() {
+    const wasMp = mpMode;
     if (mpIsHost && mpRoomCode) mpPost('/api/rooms/close', { code: mpRoomCode });
     const ws = mpWs;
     mpWs = null;
@@ -1679,10 +2419,7 @@
     for (const m of mpPickupMeshes.values()) m.dispose();
     mpPickupMeshes.clear();
     mpPlayers.clear();
-    colliders.length = 0;
-    for (const c of localColliders) colliders.push(c);
-    lamps.length = 0;
-    for (const l of localLamps) lamps.push(l);
+    if (wasMp) streamFull();
   }
   function mpConnect(code, map, host) {
     mpLeave();
@@ -1703,6 +2440,7 @@
         mpSetMsg('La sala está llena.');
       } else if (m.t === 'map') {
         if (!mpMode) {
+          unloadAllBlocks();
           mpBuildWorld(m.obs);
           mpMode = true;
           showFlow('');
@@ -1778,21 +2516,23 @@
   });
   $('mpRefresh').addEventListener('click', mpRefreshList);
 
+  streamFull(); // construye las manzanas cercanas antes de colocar zombis y objetos
+  createNPCs();
+  loadProgress();
   // Zombis iniciales (todavía sin partida: se colocan en el menú)
   for (let n = 0; n < 6; n++) makeZombie();
   for (const z of zombies) reviveZombie(z);
   for (let n = 0; n < 8; n++) spawnPickup(DROPS[n % DROPS.length]);
-  for (let n = 0; n < 4; n++) {
-    const k = Math.floor(rr(-4, 4)), along = rr(-120, 120);
-    if (rnd() < 0.5) makeCar(k * BLOCK + 17, along, 0, n);
-    else makeCar(along, k * BLOCK + 17, Math.PI / 2, n);
-  }
   setState('menu');
   startLoading();
 
   for (const m of scene.materials) { if ('maxSimultaneousLights' in m) m.maxSimultaneousLights = 6; }
   engine.runRenderLoop(() => {
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
+    if (!mpMode) { streamUpdate(false); streamWork(6); respawnFar(); }
+    updateDoors(dt);
+    updateNPCs(dt);
+    updateEnvironment(dt);
     if (mpMode) mpUpdate(dt);
     if (state === 'play' && !mpMode) {
       if (driving) updateDriving(dt); else updatePlayer(dt);

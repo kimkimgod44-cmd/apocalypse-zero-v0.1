@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="rank.css">
   <link rel="stylesheet" href="social.css">
   <link rel="stylesheet" href="terror.css">
+  <link rel="stylesheet" href="ui.css">
   <style>
     #dmgDir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
     #dmgDir.show { opacity: 1; }
@@ -231,6 +232,21 @@
       <p class="muted" id="invStats"></p>
       <div id="invList"></div>
       <button data-close-inv class="wide">CERRAR</button>
+    </div>
+  </div>
+
+  <!-- TIENDA -->
+  <div id="shop" class="overlay">
+    <div class="panel">
+      <h2>TIENDA DE SUMINISTROS</h2>
+      <p class="muted" id="shopCoins"></p>
+      <h3>Comprar</h3>
+      <div id="shopBuy"></div>
+      <h3>Vender</h3>
+      <div id="shopSell"></div>
+      <h3>Misiones</h3>
+      <div id="shopMissions"></div>
+      <button data-close-shop class="wide">CERRAR</button>
     </div>
   </div>
 

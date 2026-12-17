@@ -1,0 +1,125 @@
+/* ---------- interfaz: ventanas animadas, botones táctiles y tablas que se desplazan ---------- */
+:root {
+  --ui-red: #8f1414;
+  --ui-red-hi: #c62828;
+  --ui-line: #4a1212;
+  --ui-txt: #ece6da;
+  --ui-muted: #9a8f85;
+  --ui-radius: 16px;
+  --ui-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ventanas: aparecen con desvanecido y desenfoque de fondo */
+.overlay {
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  background-color: rgba(0, 0, 0, 0.72);
+}
+.overlay.open .panel,
+.flow.open .rk-wrap,
+.flow.open .auth-card {
+  animation: ui-rise 0.35s var(--ui-ease) both;
+}
+@keyframes ui-rise {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* paneles */
+.panel {
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--ui-line);
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.panel h2 {
+  margin: 0 0 6px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 20px;
+  color: var(--ui-txt);
+}
+.panel h2 + .muted,
+.panel h2 + p { margin-top: 4px; }
+.panel h3 {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ui-red-hi);
+}
+.muted { color: var(--ui-muted); font-size: 13px; }
+
+/* botones: área táctil de 44 px, respuesta al tocar */
+button {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-line);
+  background: linear-gradient(180deg, #2a0c0c, #120505);
+  color: var(--ui-txt);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  transition: transform 0.12s var(--ui-ease), background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  cursor: pointer;
+}
+button:hover { border-color: var(--ui-red); box-shadow: 0 0 12px rgba(143, 20, 20, 0.45); }
+button:active { transform: scale(0.97); }
+button:focus-visible { outline: 2px solid var(--ui-red-hi); outline-offset: 2px; }
+button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+button.wide { width: 100%; margin-top: 14px; }
+
+/* campos de texto y selección */
+input, select {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-line);
+  background: #0a0404;
+  color: var(--ui-txt);
+  padding: 0 12px;
+  font-size: 16px; /* evita el zoom automático en iOS/Android */
+}
+input:focus, select:focus { outline: none; border-color: var(--ui-red-hi); box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.25); }
+
+/* tablas: se desplazan horizontalmente en teléfonos */
+.tbl-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; }
+.tbl { min-width: 100%; border-collapse: separate; border-spacing: 0; }
+.tbl th {
+  position: sticky;
+  top: 0;
+  background: #1a0606;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  padding: 10px 8px;
+  z-index: 1;
+}
+.tbl td { padding: 10px 8px; font-size: 14px; }
+.tbl tbody tr { transition: background 0.2s; }
+.tbl tbody tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+
+/* aviso emergente */
+#toast {
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  transition: opacity 0.25s var(--ui-ease), transform 0.25s var(--ui-ease);
+  transform: translate(-50%, 8px);
+}
+#toast.show { transform: translate(-50%, 0); }
+
+/* lobby: botones en cuadrícula con elevación al tocar */
+.lobby-nav button { min-height: 64px; }
+.lobby-nav button:hover { transform: translateY(-2px); }
+
+/* movimiento reducido para quien lo pida */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* teléfonos pequeños */
+@media (max-width: 480px) {
+  .panel { padding: 16px; }
+  .panel h2 { font-size: 17px; }
+  .tbl td, .tbl th { padding: 8px 6px; font-size: 13px; }
+}
