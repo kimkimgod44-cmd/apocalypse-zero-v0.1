@@ -60,7 +60,7 @@
 }
 
 /* ---------- pantalla de carga ---------- */
-#loading { background-image: url(assets/loading.jpg); }
+#loading { background-image: url(assets/loading.png); }
 .lb-cover {
   position: absolute;
   left: 27.5%;
@@ -111,12 +111,12 @@
 }
 
 /* ---------- BIENVENIDA ---------- */
-#auth-welcome { background-image: url(assets/auth-welcome.jpg); }
+#auth-welcome { background-image: url(assets/auth-welcome.png); }
 #auth-welcome .w-login { left: 10.3%; top: 56.9%; width: 80.6%; height: 11.6%; }
 #auth-welcome .w-register { left: 10.3%; top: 72.1%; width: 80.6%; height: 11.6%; }
 
 /* ---------- REGISTRARSE ---------- */
-#auth-register { background-image: url(assets/auth-register.jpg); }
+#auth-register { background-image: url(assets/auth-register.png); }
 #auth-register .r-name { left: 8.56%; top: 39.5%; width: 82.9%; height: 8.5%; padding-left: 22.5%; }
 #auth-register .r-email { left: 8.56%; top: 50.4%; width: 82.9%; height: 8.2%; padding-left: 22.5%; }
 #auth-register .r-pw { left: 8.56%; top: 60.9%; width: 82.9%; height: 8.1%; padding-left: 22.5%; }
@@ -124,7 +124,7 @@
 #auth-register .r-submit { left: 8.7%; top: 81.7%; width: 82.9%; height: 8.7%; }
 
 /* ---------- INICIAR SESIÓN ---------- */
-#auth-login { background-image: url(assets/auth-login.jpg); }
+#auth-login { background-image: url(assets/auth-login.png); }
 #auth-login .l-email { left: 8.2%; top: 46.4%; width: 84.4%; height: 9.3%; padding-left: 22.9%; }
 #auth-login .l-pw { left: 8.2%; top: 58%; width: 84.4%; height: 9.3%; padding-left: 22.9%; }
 #auth-login .l-forgot { left: 30.9%; top: 71%; width: 43.9%; height: 3.5%; color: transparent; }
