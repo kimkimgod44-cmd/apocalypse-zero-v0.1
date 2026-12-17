@@ -1,0 +1,36 @@
+/* ---------- PERFIL, AMIGOS, MAPA ---------- */
+.rk-wrap button { position: static; }
+.sc-row { display: flex; gap: 8px; margin: 10px 0; align-items: center; }
+.sc-row button { padding: 11px 12px; font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+.sc-input {
+  flex: 1;
+  min-width: 0;
+  background: #111;
+  color: #fff;
+  border: 1px solid var(--g3);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font: inherit;
+  font-size: 14px;
+}
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--g2);
+  font-size: 14px;
+}
+.kv span { color: var(--g5); }
+.sc-act { padding: 8px 10px; font-size: 12px; margin-left: 6px; }
+#mapCanvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  max-height: 62vh;
+  display: block;
+  background: #050505;
+  border: 1px solid var(--g3);
+  border-radius: 12px;
+  touch-action: none;
+}

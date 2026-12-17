@@ -350,11 +350,88 @@
     toast('Zombi eliminado');
   }
 
+  // ---------- autos conducibles ----------
+  const cars = [];
+  let driving = null; // auto en el que vas (null = a pie)
+  const tireMat = pbr('tire', [0.04, 0.04, 0.04], 0.9);
+  const glassMat = pbr('glass', [0.05, 0.07, 0.09], 0.15, 0.6);
+  const CAR_COLORS = [[0.12, 0.12, 0.14], [0.32, 0.32, 0.34], [0.3, 0.06, 0.06], [0.5, 0.5, 0.53]];
+  function makeCar(x, z, yaw, colorIdx) {
+    const root = new BABYLON.TransformNode('car', scene);
+    const mat = pbr('car-body-' + cars.length, CAR_COLORS[colorIdx % CAR_COLORS.length], 0.45, 0.4);
+    part(root, 'car-body', 2.0, 0.8, 4.2, mat, 0, 0.7, 0);
+    part(root, 'car-cabin', 1.8, 0.7, 2.2, glassMat, 0, 1.4, -0.2);
+    for (const [wx, wz] of [[-1, -1.4], [1, -1.4], [-1, 1.4], [1, 1.4]]) {
+      const w = BABYLON.MeshBuilder.CreateCylinder('wheel', { height: 0.4, diameter: 0.8, tessellation: 10 }, scene);
+      w.rotation.z = Math.PI / 2;
+      w.parent = root;
+      w.position.set(wx, 0.4, wz);
+      w.material = tireMat;
+      cast(w);
+    }
+    root.position.set(x, 0, z);
+    root.rotation.y = yaw;
+    const car = { root, x, z, yaw, speed: 0 };
+    cars.push(car);
+    return car;
+  }
+  function enterCar(car) {
+    driving = car;
+    car.speed = 0;
+  }
+  function exitCar() {
+    const c = driving;
+    if (!c) return;
+    // baja por el lado derecho del auto, si hay sitio
+    const p = pushOut(c.x + Math.cos(c.yaw) * 2.2, c.z - Math.sin(c.yaw) * 2.2, 0.4);
+    P.x = clamp(p[0], -WORLD, WORLD);
+    P.z = clamp(p[1], -WORLD, WORLD);
+    P.y = 0; P.vy = 0; P.grounded = true;
+    yaw = c.yaw;
+    driving = null;
+  }
+  function updateDriving(dt) {
+    const c = driving;
+    jumpReq = false; // no hay saltos dentro del auto
+    const throttle = clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y, -1, 1);
+    const steer = clamp((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, -1, 1);
+    if (throttle > 0.05) c.speed = Math.min(16, c.speed + 14 * throttle * dt);
+    else if (throttle < -0.05) c.speed = Math.max(-6, c.speed + 10 * throttle * dt);
+    else c.speed *= Math.max(0, 1 - 2.5 * dt); // rozamiento
+    if (Math.abs(c.speed) > 0.05) c.yaw += steer * (c.speed / 16) * 1.8 * dt * Math.sign(c.speed);
+    const nx = c.x + Math.sin(c.yaw) * c.speed * dt;
+    const nz = c.z + Math.cos(c.yaw) * c.speed * dt;
+    const p = pushOut(nx, nz, 1.3);
+    if (Math.hypot(p[0] - nx, p[1] - nz) > 0.01) c.speed *= 0.3; // choque contra edificio o coche
+    c.x = clamp(p[0], -WORLD, WORLD);
+    c.z = clamp(p[1], -WORLD, WORLD);
+    c.root.position.set(c.x, 0, c.z);
+    c.root.rotation.y = c.yaw;
+    // el jugador viaja dentro del auto
+    P.x = c.x; P.z = c.z; P.y = 0; P.vy = 0; P.grounded = true;
+    yaw = c.yaw;
+    // atropellar zombis a velocidad
+    if (Math.abs(c.speed) > 4) {
+      const now = performance.now();
+      for (const z of zombies) {
+        if (z.dead || now - (z.carHitAt || 0) < 500) continue;
+        if (Math.hypot(z.x - c.x, z.z - c.z) < 2.2) {
+          z.carHitAt = now;
+          z.hp -= 60;
+          z.flash = 0.2;
+          z.state = 'chase';
+          if (z.hp <= 0) killZombie(z);
+        }
+      }
+    }
+  }
+
   // ---------- acciones ----------
   let state = 'menu';
   let camMode = 'third';
   let invReturn = 'menu';
   let hurtFlash = 0;
+  let runActive = false, runT0 = 0;
   let kills = 0, score = 0;
   const joy = { x: 0, y: 0 };
   const input = { run: false };
@@ -380,7 +457,7 @@
     P.hp = Math.max(0, P.hp - n);
     hurtFlash = 1;
     if (fromX !== undefined) showDir(Math.atan2(fromX - P.x, fromZ - P.z) - yaw);
-    if (P.hp <= 0) { P.alive = false; setState('dead'); }
+    if (P.hp <= 0) { P.alive = false; endRun('death'); setState('dead'); }
   }
   function equippedDef() { return inventory.find((s) => s.id === equipped); }
 
@@ -417,6 +494,13 @@
   }
 
   function interact() {
+    if (driving) { exitCar(); toast('Bajaste del auto'); return; }
+    let nearCar = null, nd = 3.5;
+    for (const c of cars) {
+      const d = Math.hypot(c.x - P.x, c.z - P.z);
+      if (d < nd) { nd = d; nearCar = c; }
+    }
+    if (nearCar) { enterCar(nearCar); toast('Conduces. INTERACTUAR para bajar.'); return; }
     let best = null, bd = 2.5;
     for (const p of pickups) {
       const d = Math.hypot(p.x - P.x, p.z - P.z);
@@ -465,16 +549,18 @@
   function inRun() { return state === 'play' || state === 'pause' || state === 'inv' || state === 'dead'; }
   function syncPlayerVisible() {
     const lobby = state === 'menu' || state === 'config';
-    human.root.setEnabled(lobby || (inRun() && camMode === 'third'));
+    human.root.setEnabled(lobby || (inRun() && camMode === 'third' && !driving));
   }
   function setLobby(on) {
     document.body.classList.toggle('lobby', on);
     cityMeshes.forEach((m) => m.setEnabled(!on));
+    cars.forEach((c) => c.root.setEnabled(!on));
     pickups.forEach((p) => p.mesh.setEnabled(!on));
     zombies.forEach((z) => z.h.root.setEnabled(!on && !z.dead));
     torch.intensity = on || config.quality === 'low' ? 0 : 0.6;
   }
   function setState(s) {
+    if (s === 'menu') endRun('quit');
     state = s;
     for (const id of Object.values(OVERLAYS)) $(id).classList.toggle('open', OVERLAYS[s] === id);
     $('hud').classList.toggle('open', inRun());
@@ -493,6 +579,9 @@
     pickups.length = 0;
     for (let n = 0; n < 8; n++) spawnPickup(DROPS[n % DROPS.length]);
     for (const z of zombies) reviveZombie(z);
+    driving = null;
+    runActive = true;
+    runT0 = performance.now();
     setState('play');
     toast('Sobrevive. Hay zombis cerca.');
   }
@@ -636,6 +725,392 @@
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
   window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; joy.x = 0; joy.y = 0; input.run = false; });
 
+  // ---------- INICIAR: carga 0→100 %, después bienvenida / registro / acceso ----------
+  // Las cuentas son las mismas de CLONE XIT (servidor zombi-servidor, base de datos Neon).
+  const API = 'https://zombi-servidor.onrender.com';
+  const SESSION_KEY = 'apocalypse-zero:session';
+  let session = null;
+  try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { session = null; }
+  function saveSession(s) {
+    session = s;
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) { /* ignorar */ }
+  }
+  function setProfileName(name) {
+    const b = document.querySelector('.profile b');
+    const a = document.querySelector('.profile .avatar');
+    if (b) b.textContent = name;
+    if (a) a.textContent = name.charAt(0).toUpperCase();
+  }
+  function updateProfile() {
+    const s = document.querySelector('.profile span');
+    if (!s) return;
+    s.textContent = session && session.stats
+      ? session.stats.kills + ' bajas · ' + session.stats.games + ' partidas'
+      : 'Sin cuenta · sesión local';
+  }
+  if (session && session.name) setProfileName(session.name);
+  updateProfile();
+
+  // Estadísticas de partidas pendientes de enviar. Se usa /api/sync, que SUMA a la cuenta
+  // existente sin tocar el progreso guardado de CLONE XIT (/api/save reemplaza ese bloque).
+  const PENDING_KEY = 'apocalypse-zero:pending';
+  let pendingStats = [];
+  try { pendingStats = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); } catch (e) { pendingStats = []; }
+  function savePending() {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(pendingStats)); } catch (e) { /* ignorar */ }
+  }
+  async function flushStats() {
+    if (!session || !session.token || !pendingStats.length) return;
+    const d = pendingStats.reduce((a, s) => ({
+      kills: a.kills + s.kills, pts: a.pts + s.pts, games: a.games + s.games,
+      deaths: a.deaths + s.deaths, play: a.play + s.play,
+    }), { kills: 0, pts: 0, games: 0, deaths: 0, play: 0 });
+    try {
+      const r = await api('/api/sync', { token: session.token, d });
+      pendingStats = [];
+      savePending();
+      if (r && r.user) {
+        session.stats = { kills: r.user.kills, games: r.user.games };
+        saveSession(session);
+        updateProfile();
+      }
+    } catch (e) {
+      // se conserva para reintentarlo en la siguiente partida
+    }
+  }
+  function endRun(reason) {
+    if (!runActive) return;
+    runActive = false;
+    pendingStats.push({
+      kills, pts: score, games: 1,
+      deaths: reason === 'death' ? 1 : 0,
+      play: Math.round((performance.now() - runT0) / 1000),
+    });
+    savePending();
+    flushStats();
+  }
+
+  function showFlow(id) {
+    mapOpen = id === 'mapa';
+    document.querySelectorAll('.flow').forEach((el) => el.classList.toggle('open', el.id === id));
+  }
+  async function api(path, body) {
+    const r = await fetch(API + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    });
+    let data = {};
+    try { data = await r.json(); } catch (e) { /* respuesta vacía */ }
+    if (!r.ok) throw new Error(data.err || 'No se pudo completar la acción.');
+    return data;
+  }
+
+  function startLoading() {
+    showFlow('loading');
+    const fill = $('lbFill'), pct = $('lbPct');
+    const t0 = performance.now();
+    let done = false, online = false, cur = 0;
+    // el servidor gratuito de Render puede tardar en despertar: la carga espera hasta 12 s
+    fetch(API + '/api/ping')
+      .then((r) => { online = r.ok; })
+      .catch(() => { online = false; })
+      .finally(() => { done = true; });
+    setTimeout(() => { done = true; }, 12000);
+    const set = (v) => { fill.style.width = v + '%'; pct.textContent = Math.round(v) + '%'; };
+    const timer = setInterval(() => {
+      if (!done) cur = Math.min(95, Math.max(cur + 0.8, ((performance.now() - t0) / 3000) * 95));
+      else cur = Math.min(100, cur + 4);
+      set(cur);
+      if (cur >= 100) {
+        clearInterval(timer);
+        setTimeout(() => afterLoading(online), 300);
+      }
+    }, 40);
+  }
+  function afterLoading(online) {
+    flushStats();
+    if (session && session.token) { showFlow(''); startRun(); return; }
+    showFlow('auth-welcome');
+    if (!online) $('wMsg').textContent = 'Sin conexión con el servidor de cuentas. Puedes intentarlo más tarde.';
+  }
+
+  function enterGame(d) {
+    saveSession({ token: d.token, name: d.user.n, uid: d.user.uid, stats: { kills: d.user.kills, games: d.user.games } });
+    setProfileName(d.user.n);
+    updateProfile();
+    showFlow('');
+    startRun();
+  }
+  async function doRegister() {
+    const name = $('rName').value.trim();
+    const email = $('rEmail').value.trim().toLowerCase();
+    const pw = $('rPw').value;
+    const pw2 = $('rPw2').value;
+    if (!name || !email || !pw) { $('rMsg').textContent = 'Rellena todos los campos.'; return; }
+    if (pw !== pw2) { $('rMsg').textContent = 'Las contraseñas no coinciden.'; return; }
+    $('rMsg').textContent = 'Creando cuenta...';
+    try {
+      enterGame(await api('/api/register', { name, email, pw }));
+    } catch (e) {
+      $('rMsg').textContent = e.message;
+    }
+  }
+  async function doLogin() {
+    const email = $('lEmail').value.trim().toLowerCase();
+    const pw = $('lPw').value;
+    if (!email || !pw) { $('lMsg').textContent = 'Escribe tu correo y contraseña.'; return; }
+    $('lMsg').textContent = 'Entrando...';
+    try {
+      enterGame(await api('/api/login', { name: email, pw }));
+    } catch (e) {
+      $('lMsg').textContent = e.message;
+    }
+  }
+
+  document.querySelectorAll('[data-flow-go]').forEach((b) => {
+    b.addEventListener('click', () => showFlow(b.dataset.flowGo));
+  });
+  document.querySelector('[data-flow-start]').addEventListener('click', startLoading);
+  $('rSubmit').addEventListener('click', doRegister);
+  $('lSubmit').addEventListener('click', doLogin);
+  $('lForgot').addEventListener('click', () => { $('lMsg').textContent = 'Recuperación de contraseña: pendiente.'; });
+
+  // ---------- CLASIFICACIÓN: datos reales del servidor de cuentas (/api/top) ----------
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  let rankField = 'kills';
+  async function loadRank() {
+    const list = $('rankList');
+    list.textContent = 'Cargando clasificación...';
+    try {
+      const r = await fetch(API + '/api/top?f=' + rankField);
+      let data = {};
+      try { data = await r.json(); } catch (e) { /* respuesta vacía */ }
+      if (!r.ok) throw new Error(data.err || 'No se pudo cargar.');
+      list.textContent = '';
+      if (!data.list || !data.list.length) { list.textContent = 'Aún no hay jugadores en la clasificación.'; return; }
+      const me = session && session.name ? session.name.toLowerCase() : null;
+      data.list.forEach((p, i) => {
+        const row = el('div', 'rk-row' + (me && p.n.toLowerCase() === me ? ' me' : ''));
+        const name = el('div', 'rk-name');
+        name.appendChild(el('b', null, p.n));
+        name.appendChild(el('span', null, 'ID ' + p.uid));
+        row.append(
+          el('div', 'rk-pos', String(i + 1)),
+          el('div', 'rk-av', p.n.charAt(0).toUpperCase()),
+          name,
+          el('div', 'rk-val', String(p[rankField] || 0)),
+        );
+        list.appendChild(row);
+      });
+    } catch (e) {
+      list.textContent = 'Sin conexión con el servidor de cuentas. Inténtalo de nuevo.';
+    }
+  }
+  document.querySelectorAll('[data-rank]').forEach((b) => {
+    b.addEventListener('click', () => { showFlow('ranking'); loadRank(); });
+  });
+  document.querySelectorAll('[data-rank-field]').forEach((b) => {
+    b.addEventListener('click', () => {
+      rankField = b.dataset.rankField;
+      document.querySelectorAll('[data-rank-field]').forEach((x) => x.classList.toggle('on', x === b));
+      loadRank();
+    });
+  });
+  document.querySelectorAll('[data-flow-close]').forEach((b) => {
+    b.addEventListener('click', () => showFlow(''));
+  });
+
+  // ---------- PERFIL, AMIGOS, MAPA, y pantallas pendientes ----------
+  let mapOpen = false;
+  const ID_DIGITS = (v) => String(v || '').replace(/\D/g, '');
+  const kv = (label, value) => {
+    const row = el('div', 'kv');
+    row.append(el('span', null, label), el('b', null, String(value)));
+    return row;
+  };
+  const needLogin = (msgId) => {
+    $(msgId).textContent = session && session.token ? '' : 'Inicia sesión para usar esta función.';
+    return !(session && session.token);
+  };
+
+  // PERFIL
+  async function showProfile(uid) {
+    if (needLogin('pfMsg')) return;
+    const body = $('pfBody');
+    if (!uid) { body.textContent = ''; $('pfMsg').textContent = 'Vuelve a iniciar sesión para ver tu ID.'; return; }
+    $('pfMsg').textContent = 'Cargando...';
+    try {
+      const d = await api('/api/player', { token: session.token, uid });
+      const p = d.player;
+      body.textContent = '';
+      body.append(
+        kv('Jugador', p.n), kv('ID', p.uid), kv('Clan', p.clan || '—'),
+        kv('Bajas', p.kills), kv('Puntos', p.pts), kv('Partidas', p.games),
+        kv('Muertes', p.deaths || 0), kv('Mejor ronda', p.best),
+        kv('Precisión', p.shots ? Math.round((p.hits / p.shots) * 100) + '%' : '—'),
+      );
+      $('pfMsg').textContent = d.rel === 'self' ? '' : 'Relación: ' + ({
+        friends: 'amigos', sent: 'solicitud enviada', received: 'te envió una solicitud', none: 'sin relación',
+      }[d.rel] || d.rel);
+    } catch (e) {
+      $('pfMsg').textContent = e.message;
+    }
+  }
+  $('pfSearch').addEventListener('click', () => showProfile(ID_DIGITS($('pfId').value)));
+  document.querySelectorAll('[data-open-profile]').forEach((b) => {
+    b.addEventListener('click', () => {
+      showFlow('perfil');
+      showProfile(session && session.uid);
+    });
+  });
+
+  // AMIGOS (solicitudes reales en el servidor de cuentas)
+  function personRow(p, actions) {
+    const row = el('div', 'rk-row');
+    const name = el('div', 'rk-name');
+    name.appendChild(el('b', null, p.n));
+    name.appendChild(el('span', null, 'ID ' + p.uid));
+    const box = el('div');
+    actions.forEach(([label, fn]) => {
+      const b = el('button', 'sc-act', label);
+      b.addEventListener('click', fn);
+      box.appendChild(b);
+    });
+    row.append(el('div', 'rk-av', p.n.charAt(0).toUpperCase()), name, box);
+    row.style.gridTemplateColumns = '38px 1fr auto';
+    return row;
+  }
+  async function loadFriends() {
+    if (needLogin('amMsg')) return;
+    try {
+      const d = await api('/api/friends', { token: session.token });
+      const fill = (id, list, actions, empty) => {
+        const box = $(id);
+        box.textContent = '';
+        if (!list.length) { box.appendChild(el('p', 'rk-note', empty)); return; }
+        list.forEach((p) => box.appendChild(personRow(p, actions(p))));
+      };
+      const respond = async (p, accept) => {
+        try { await api('/api/friend/respond', { token: session.token, uid: p.uid, accept }); } catch (e) { $('amMsg').textContent = e.message; }
+        loadFriends();
+      };
+      const remove = async (p) => {
+        try { await api('/api/friend/remove', { token: session.token, uid: p.uid }); } catch (e) { $('amMsg').textContent = e.message; }
+        loadFriends();
+      };
+      fill('amIn', d.incoming, (p) => [['ACEPTAR', () => respond(p, true)], ['RECHAZAR', () => respond(p, false)]], 'Ninguna.');
+      fill('amOut', d.outgoing, (p) => [['CANCELAR', () => remove(p)]], 'Ninguna.');
+      fill('amList', d.friends, (p) => [['ELIMINAR', () => remove(p)]], 'Aún no tienes amigos agregados.');
+      $('amMsg').textContent = '';
+    } catch (e) {
+      $('amMsg').textContent = e.message;
+    }
+  }
+  $('amAdd').addEventListener('click', async () => {
+    if (needLogin('amMsg')) return;
+    const uid = ID_DIGITS($('amId').value);
+    if (!uid) { $('amMsg').textContent = 'Escribe el ID del jugador.'; return; }
+    try {
+      const d = await api('/api/friend/request', { token: session.token, uid });
+      $('amMsg').textContent = d.rel === 'friends' ? 'Ahora son amigos.' : 'Solicitud enviada.';
+      $('amId').value = '';
+      loadFriends();
+    } catch (e) {
+      $('amMsg').textContent = e.message;
+    }
+  });
+  document.querySelectorAll('[data-open-friends]').forEach((b) => {
+    b.addEventListener('click', () => { showFlow('amigos'); loadFriends(); });
+  });
+
+  // MAPA (ciudad actual, en vivo)
+  const mapCanvas = $('mapCanvas');
+  const mctx = mapCanvas.getContext('2d');
+  let mapZoom = 1, mapCx = 0, mapCz = 0;
+  function drawMap() {
+    const S = mapCanvas.width;
+    const k = S / ((WORLD * 2) / mapZoom);
+    const X = (x) => (x - mapCx) * k + S / 2;
+    const Y = (z) => (z - mapCz) * k + S / 2;
+    mctx.fillStyle = '#050505';
+    mctx.fillRect(0, 0, S, S);
+    // calles
+    mctx.fillStyle = '#1a1a1a';
+    for (let c = -5; c <= 4; c++) {
+      const v = c * BLOCK + 17;
+      mctx.fillRect(X(v - 7), 0, 14 * k, S);
+      mctx.fillRect(0, Y(v - 7), S, 14 * k);
+    }
+    // edificios, árboles, coches
+    mctx.fillStyle = '#4a4a4a';
+    for (const b of colliders) {
+      mctx.fillRect(X(b.x0), Y(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
+    }
+    // objetos
+    mctx.fillStyle = '#ddd';
+    for (const p of pickups) mctx.fillRect(X(p.x) - 3, Y(p.z) - 3, 6, 6);
+    // zombis vivos
+    if (inRun()) {
+      mctx.fillStyle = '#c62828';
+      for (const z of zombies) {
+        if (z.dead) continue;
+        mctx.beginPath();
+        mctx.arc(X(z.x), Y(z.z), 5, 0, Math.PI * 2);
+        mctx.fill();
+      }
+    }
+    // autos
+    mctx.fillStyle = '#9a9a9a';
+    for (const c of cars) mctx.fillRect(X(c.x) - 5, Y(c.z) - 3, 10, 6);
+    // jugador
+    if (inRun()) {
+      const px = X(P.x), py = Y(P.z);
+      mctx.fillStyle = '#fff';
+      mctx.beginPath();
+      mctx.arc(px, py, 7, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.strokeStyle = '#fff';
+      mctx.lineWidth = 3;
+      mctx.beginPath();
+      mctx.moveTo(px, py);
+      mctx.lineTo(px + Math.sin(yaw) * 22, py + Math.cos(yaw) * 22);
+      mctx.stroke();
+    }
+  }
+  document.querySelectorAll('[data-open-map]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (inRun()) { mapCx = P.x; mapCz = P.z; }
+      showFlow('mapa');
+    });
+  });
+  $('mapZoomIn').addEventListener('click', () => { mapZoom = Math.min(6, mapZoom * 1.5); });
+  $('mapZoomOut').addEventListener('click', () => { mapZoom = Math.max(0.5, mapZoom / 1.5); });
+  $('mapCenter').addEventListener('click', () => {
+    mapCx = inRun() ? P.x : 0;
+    mapCz = inRun() ? P.z : 0;
+  });
+
+  // Pantallas pendientes: explican qué falta, sin botones decorativos
+  const PENDING_INFO = {
+    MULTIJUGADOR: ['Multijugador', 'Partidas online con otros jugadores. Necesita sincronizar posiciones en tiempo real con el servidor (WebSocket). Pendiente de conectar.'],
+    EVENTOS: ['Eventos', 'Eventos mundiales, invasiones y suministros con cuenta regresiva. Pendiente de crear en el servidor.'],
+    MISIONES: ['Misiones', 'Misiones principales, diarias y semanales con recompensas. Pendiente de crear.'],
+  };
+  document.querySelectorAll('[data-pending]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const info = PENDING_INFO[b.dataset.pending] || [b.dataset.pending, 'Pendiente.'];
+      $('pdTitle').textContent = info[0].toUpperCase();
+      $('pdText').textContent = info[1];
+      showFlow('pendiente');
+    });
+  });
+
   // ---------- configuración ----------
   $('qualitySel').value = config.quality;
   $('qualitySel').addEventListener('change', (e) => {
@@ -716,21 +1191,27 @@
   for (let n = 0; n < 6; n++) makeZombie();
   for (const z of zombies) reviveZombie(z);
   for (let n = 0; n < 8; n++) spawnPickup(DROPS[n % DROPS.length]);
+  for (let n = 0; n < 4; n++) {
+    const k = Math.floor(rr(-4, 4)), along = rr(-120, 120);
+    if (rnd() < 0.5) makeCar(k * BLOCK + 17, along, 0, n);
+    else makeCar(along, k * BLOCK + 17, Math.PI / 2, n);
+  }
   setState('menu');
 
   engine.runRenderLoop(() => {
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
     if (state === 'play') {
-      updatePlayer(dt);
+      if (driving) updateDriving(dt); else updatePlayer(dt);
       for (const z of zombies) updateZombie(z, dt);
       for (const p of pickups) p.mesh.rotation.y += dt * 1.5;
       if (P.meleeCd > 0) P.meleeCd -= dt;
     }
     updateCamera();
+    if (mapOpen) drawMap();
     if (inRun()) {
       torch.position.set(P.x, P.y + 1.6, P.z);
       $('hpFill').style.width = P.hp + '%';
-      $('weapon').textContent = equippedDef() ? ITEMS[equippedDef().id].name : 'Sin arma';
+      $('weapon').textContent = driving ? 'Conduciendo' : equippedDef() ? ITEMS[equippedDef().id].name : 'Sin arma';
       $('hurt').style.opacity = String(hurtFlash * 0.9);
       hurtFlash = Math.max(0, hurtFlash - dt * 1.5);
     }

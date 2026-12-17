@@ -7,6 +7,9 @@
   <title>APOCALYPSE ZERO</title>
   <link rel="stylesheet" href="apocalypse.css">
   <link rel="stylesheet" href="lobby.css">
+  <link rel="stylesheet" href="auth.css">
+  <link rel="stylesheet" href="rank.css">
+  <link rel="stylesheet" href="social.css">
   <style>
     #dmgDir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
     #dmgDir.show { opacity: 1; }
@@ -33,19 +36,123 @@
       <nav class="lobby-nav">
         <button data-inv-menu>INVENTARIO</button>
         <button data-go="config">CONFIGURACIÓN</button>
-        <button disabled>MULTIJUGADOR <small>Pendiente</small></button>
-        <button disabled>MAPA <small>Pendiente</small></button>
-        <button disabled>PERFIL <small>Pendiente</small></button>
-        <button disabled>AMIGOS <small>Pendiente</small></button>
-        <button disabled>EVENTOS <small>Pendiente</small></button>
-        <button disabled>MISIONES <small>Pendiente</small></button>
-        <button disabled>CLASIFICACIÓN <small>Pendiente</small></button>
+        <button data-pending="MULTIJUGADOR">MULTIJUGADOR <small>Pendiente</small></button>
+        <button data-open-map>MAPA</button>
+        <button data-open-profile>PERFIL</button>
+        <button data-open-friends>AMIGOS</button>
+        <button data-pending="EVENTOS">EVENTOS <small>Pendiente</small></button>
+        <button data-pending="MISIONES">MISIONES <small>Pendiente</small></button>
+        <button data-rank>CLASIFICACIÓN</button>
       </nav>
 
       <div class="chat-bar">CHAT GLOBAL · Pendiente</div>
       <button class="invite-btn" disabled>INVITAR <small>Pendiente</small></button>
-      <button class="play-btn" data-start>INICIAR</button>
+      <button class="play-btn" data-flow-start>INICIAR</button>
     </div>
+  </div>
+
+  <!-- CARGA 0% → 100% -->
+  <div id="loading" class="flow">
+    <div class="lb-cover"></div>
+    <div class="lb-pct-cover"></div>
+    <div class="lb-track"><div class="lb-fill" id="lbFill"></div></div>
+    <div class="lb-pct" id="lbPct">0%</div>
+  </div>
+
+  <!-- BIENVENIDA: Iniciar sesión / Registrarse -->
+  <div id="auth-welcome" class="flow">
+    <button class="hot w-login" data-flow-go="auth-login" aria-label="Iniciar sesión"></button>
+    <button class="hot w-register" data-flow-go="auth-register" aria-label="Registrarse"></button>
+    <div class="flow-msg" id="wMsg"></div>
+  </div>
+
+  <!-- REGISTRARSE -->
+  <div id="auth-register" class="flow">
+    <button class="flow-back" data-flow-go="auth-welcome">‹ VOLVER</button>
+    <input class="field r-name" id="rName" placeholder="Nombre completo" autocomplete="username" maxlength="16">
+    <input class="field r-email" id="rEmail" type="email" placeholder="Correo electrónico" autocomplete="email">
+    <input class="field r-pw" id="rPw" type="password" placeholder="Contraseña" autocomplete="new-password">
+    <input class="field r-pw2" id="rPw2" type="password" placeholder="Confirmar contraseña" autocomplete="new-password">
+    <button class="hot r-submit" id="rSubmit" aria-label="Registrarse"></button>
+    <div class="flow-msg" id="rMsg"></div>
+  </div>
+
+  <!-- CLASIFICACIÓN (datos reales del servidor de cuentas) -->
+  <div id="ranking" class="flow">
+    <div class="rk-wrap">
+      <div class="rk-head">
+        <h2>CLASIFICACIÓN</h2>
+        <button data-flow-close>‹ VOLVER</button>
+      </div>
+      <div class="rk-tabs">
+        <button data-rank-field="kills" class="on">BAJAS</button>
+        <button data-rank-field="pts">PUNTOS</button>
+        <button data-rank-field="games">PARTIDAS</button>
+        <button data-rank-field="best">MEJOR RONDA</button>
+      </div>
+      <div id="rankList"></div>
+      <p class="rk-note">Ranking global. Semanal, mensual y por equipos: pendientes.</p>
+    </div>
+  </div>
+
+  <!-- PERFIL -->
+  <div id="perfil" class="flow">
+    <div class="rk-wrap">
+      <div class="rk-head"><h2>PERFIL</h2><button data-flow-close>‹ VOLVER</button></div>
+      <div id="pfBody"></div>
+      <div class="sc-row">
+        <input id="pfId" class="sc-input" inputmode="numeric" placeholder="ID de otro jugador">
+        <button id="pfSearch">CONSULTAR</button>
+      </div>
+      <p class="rk-note" id="pfMsg"></p>
+    </div>
+  </div>
+
+  <!-- AMIGOS -->
+  <div id="amigos" class="flow">
+    <div class="rk-wrap">
+      <div class="rk-head"><h2>AMIGOS</h2><button data-flow-close>‹ VOLVER</button></div>
+      <div class="sc-row">
+        <input id="amId" class="sc-input" inputmode="numeric" placeholder="ID del jugador">
+        <button id="amAdd">ENVIAR</button>
+      </div>
+      <p class="rk-note" id="amMsg"></p>
+      <h3>Solicitudes recibidas</h3><div id="amIn"></div>
+      <h3>Solicitudes enviadas</h3><div id="amOut"></div>
+      <h3>Amigos</h3><div id="amList"></div>
+    </div>
+  </div>
+
+  <!-- MAPA -->
+  <div id="mapa" class="flow">
+    <div class="rk-wrap">
+      <div class="rk-head"><h2>MAPA</h2><button data-flow-close>‹ VOLVER</button></div>
+      <canvas id="mapCanvas" width="600" height="600"></canvas>
+      <div class="sc-row">
+        <button id="mapZoomOut">−</button>
+        <button id="mapZoomIn">+</button>
+        <button id="mapCenter">CENTRAR</button>
+      </div>
+      <p class="rk-note">Ciudad actual. Blanco: tú · Rojo: zombis · Cuadrados: objetos.</p>
+    </div>
+  </div>
+
+  <!-- PENDIENTE (funciones que todavía no están conectadas) -->
+  <div id="pendiente" class="flow">
+    <div class="rk-wrap">
+      <div class="rk-head"><h2 id="pdTitle"></h2><button data-flow-close>‹ VOLVER</button></div>
+      <p class="rk-note" id="pdText"></p>
+    </div>
+  </div>
+
+  <!-- INICIAR SESIÓN -->
+  <div id="auth-login" class="flow">
+    <button class="flow-back" data-flow-go="auth-welcome">‹ VOLVER</button>
+    <input class="field l-email" id="lEmail" type="email" placeholder="Correo electrónico" autocomplete="email">
+    <input class="field l-pw" id="lPw" type="password" placeholder="Contraseña" autocomplete="current-password">
+    <button class="hot l-forgot" id="lForgot" aria-label="¿Olvidaste tu contraseña?"></button>
+    <button class="hot l-submit" id="lSubmit" aria-label="Iniciar sesión"></button>
+    <div class="flow-msg" id="lMsg"></div>
   </div>
 
   <!-- CONFIGURACIÓN -->
