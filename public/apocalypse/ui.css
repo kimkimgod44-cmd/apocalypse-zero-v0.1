@@ -123,3 +123,146 @@ input:focus, select:focus { outline: none; border-color: var(--ui-red-hi); box-s
   .panel h2 { font-size: 17px; }
   .tbl td, .tbl th { padding: 8px 6px; font-size: 13px; }
 }
+
+/* ---------- lobby estilo battle royale ---------- */
+#menu.overlay { background-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ico { width: 22px; height: 22px; fill: currentColor; flex: none; }
+.ff-lobby {
+  position: absolute; inset: 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.ff-top { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ff-top .profile {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  background: rgba(0,0,0,0.55); border: 1px solid var(--ui-line); border-radius: 999px; padding: 4px 14px 4px 4px;
+}
+.ff-top .profile .avatar {
+  width: 40px; height: 40px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; font-weight: 800; color: var(--ui-txt);
+  background: #2a0c0c; border: 2px solid var(--ui-red-hi);
+}
+.ff-top .profile > div { min-width: 0; }
+.ff-top .profile b { display: block; font-size: 14px; color: var(--ui-txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ff-top .profile span { display: block; font-size: 11px; color: var(--ui-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ff-coins {
+  margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none;
+  background: rgba(0,0,0,0.55); border: 1px solid var(--ui-line); border-radius: 999px; padding: 8px 12px;
+  color: #ffd54a; font-size: 14px;
+}
+.ff-coins .ico { width: 16px; height: 16px; }
+.ff-coins b { color: var(--ui-txt); font-weight: 700; }
+.ff-gear {
+  width: 44px; height: 44px; flex: none; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; color: var(--ui-txt);
+  background: rgba(0,0,0,0.55); border: 1px solid var(--ui-line);
+}
+
+.ff-side { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.ff-left { grid-column: 1; grid-row: 2; }
+.ff-right { grid-column: 3; grid-row: 2; }
+.ff-side button,
+.ff-bottom button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 62px; width: 66px; padding: 6px 2px;
+  background: rgba(12,6,6,0.78); border: 1px solid var(--ui-line); border-radius: 14px;
+  color: var(--ui-txt); font-size: 10px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.1;
+  transition: transform 0.12s var(--ui-ease), border-color 0.2s;
+}
+.ff-side button .ico,
+.ff-bottom button .ico { color: var(--ui-red-hi); width: 24px; height: 24px; }
+.ff-side button:active,
+.ff-bottom button:active,
+.ff-gear:active,
+.ff-play:active { transform: scale(0.95); }
+.ff-side button:hover,
+.ff-bottom button:hover { border-color: var(--ui-red-hi); }
+
+.ff-stage {
+  grid-column: 2; grid-row: 2; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px;
+}
+.ff-modes {
+  display: flex; gap: 4px; padding: 4px; border-radius: 999px;
+  background: rgba(0,0,0,0.6); border: 1px solid var(--ui-line);
+}
+.ff-modes button {
+  min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--ui-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.05em;
+}
+.ff-modes button.on { background: var(--ui-red); color: #fff; box-shadow: 0 0 14px rgba(198,40,40,0.5); }
+.ff-mode-note {
+  font-size: 12px; color: var(--ui-muted); text-align: center; max-width: 320px;
+  text-shadow: 0 1px 4px #000;
+}
+.ff-play {
+  width: min(260px, 100%); min-height: 64px; border-radius: 16px;
+  background: linear-gradient(#e53935, #8f1414); color: #fff;
+  font-size: 22px; font-weight: 800; letter-spacing: 0.2em;
+  border: 1px solid #ff8a80; box-shadow: 0 0 26px rgba(229,57,53,0.45);
+  transition: transform 0.12s var(--ui-ease);
+}
+.ff-hidden { display: none !important; }
+
+.ff-bottom { grid-column: 1 / -1; grid-row: 3; display: flex; justify-content: center; gap: 14px; }
+
+.ff-modes button:focus-visible,
+.ff-side button:focus-visible,
+.ff-bottom button:focus-visible,
+.ff-play:focus-visible,
+.ff-gear:focus-visible { outline: 2px solid #ffd54a; outline-offset: 2px; }
+
+/* pantallas pequeñas y horizontales */
+@media (max-height: 520px) {
+  .ff-side button, .ff-bottom button { min-height: 50px; }
+  .ff-play { min-height: 52px; font-size: 18px; }
+  .ff-mode-note { display: none; }
+}
+@media (max-width: 340px) {
+  .ff-side button, .ff-bottom button { width: 58px; }
+  .ff-top .profile span { display: none; }
+}
+
+/* ---------- configuración completa ---------- */
+.ff-config { width: min(600px, calc(100% - 24px)); }
+.ff-config h3 {
+  margin: 16px 0 6px; font-size: 12px; color: #e8a0a0;
+  letter-spacing: 0.14em; text-transform: uppercase;
+}
+label.config-row { cursor: pointer; }
+.config-row input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--ui-red-hi); flex: none; }
+.config-row input[type="range"] { width: 52%; accent-color: var(--ui-red-hi); }
+.ff-danger { border-color: var(--ui-red); color: #ff8a80; }
+
+/* ---------- personajes y eventos ---------- */
+.ff-cards { display: grid; gap: 10px; margin: 12px 0; }
+.ff-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  min-height: 72px; padding: 12px 14px; border-radius: 14px;
+  background: rgba(20,8,8,0.85); border: 1px solid var(--ui-line); color: var(--ui-txt);
+}
+.ff-card.on { border-color: var(--ui-red-hi); box-shadow: inset 0 0 0 1px var(--ui-red-hi); }
+.ff-card-name { font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.ff-card-desc { font-size: 12px; color: var(--ui-muted); }
+.ff-list { display: grid; gap: 8px; margin: 12px 0; }
+.ff-item {
+  display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(20,8,8,0.85); border: 1px solid var(--ui-line);
+}
+.ff-item-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--ui-txt); }
+.ff-item-top span { color: var(--ui-muted); font-size: 12px; white-space: nowrap; }
+.ff-bar { height: 8px; border-radius: 4px; background: #200; overflow: hidden; }
+.ff-bar i { display: block; height: 100%; background: var(--ui-red-hi); transition: width 0.4s var(--ui-ease); }
+.ff-foot { font-size: 12px; }
+
+/* sin movimiento si el sistema lo pide */
+@media (prefers-reduced-motion: reduce) {
+  .ff-side button, .ff-bottom button, .ff-play, .ff-gear { transition: none; }
+}
+
+/* el cuerpo recibe la clase "lobby" en los menús: lobby.css la usa como capa que no bloquea toques,
+   y eso dejaba sin respuesta a toda la configuración. Aquí el cuerpo vuelve a ser normal. */
+body.lobby { position: static; inset: auto; padding: 0; pointer-events: auto; }

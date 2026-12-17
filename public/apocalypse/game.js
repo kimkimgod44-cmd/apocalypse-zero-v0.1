@@ -16,6 +16,9 @@
     return 'high';
   }
   const config = { quality: detectQuality(), sens: 1 };
+  // estado de pantalla: se declara al inicio porque el arranque ya lo consulta
+  let state = 'menu';
+  let invReturn = 'menu';
   try { Object.assign(config, JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}')); } catch (e) { /* sin almacenamiento */ }
   const saveConfig = () => { try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch (e) { /* ignorar */ } };
 
@@ -145,15 +148,17 @@
       c.fillStyle = 'rgba(0,0,0,' + (Math.random() * 0.2).toFixed(3) + ')';
       c.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
     }
-    for (let gy = 0; gy < 2; gy++) {
-      for (let gx = 0; gx < 2; gx++) {
-        const x = gx * 128 + 26, y = gy * 128 + 22;
-        c.fillStyle = '#2a2d33';
-        c.fillRect(x - 5, y - 5, 78, 72);
-        c.fillStyle = Math.random() < 0.25 ? '#d9a84c' : '#0e1217';
-        c.fillRect(x, y, 68, 62);
-        c.fillStyle = '#777';
-        c.fillRect(x - 7, y + 62, 82, 5);
+    // ladrillos: hileras y juntas desfasadas, con algunas piezas más claras u oscuras
+    for (let row = 0, r = 0; row < 256; row += 10, r++) {
+      c.fillStyle = 'rgba(20,18,16,0.4)';
+      c.fillRect(0, row, 256, 1);
+      for (let x = (r % 2) * 12; x < 256; x += 24) {
+        c.fillStyle = 'rgba(20,18,16,0.35)';
+        c.fillRect(x, row, 1, 10);
+        if (Math.random() < 0.35) {
+          c.fillStyle = Math.random() < 0.5 ? 'rgba(90,40,30,0.18)' : 'rgba(0,0,0,0.12)';
+          c.fillRect(x + 2, row + 2, 20, 6);
+        }
       }
     }
     facadeTex.update();
@@ -261,6 +266,63 @@
     m.material = facadeMat(tint);
     return cast(m);
   }
+  // ---------- detalles de edificios: marcos, ventanas con profundidad, techos a cuatro aguas ----------
+  const winFrameMat = pbr('winFrame', [0.5, 0.47, 0.42], 0.7);
+  const winGlassMat = pbr('winGlass', [0.04, 0.07, 0.09], 0.08, 0.6);
+  const winLitMat = new BABYLON.StandardMaterial('winLit', scene);
+  winLitMat.emissiveColor = new BABYLON.Color3(0.9, 0.65, 0.3);
+  winLitMat.disableLighting = true;
+  const acMat = pbr('acUnit', [0.22, 0.22, 0.24], 0.6, 0.5);
+  const awnMat = pbr('awning', [0.35, 0.08, 0.08], 0.8);
+  function boxAt(name, w, h, d, x, y, z) {
+    const m = BABYLON.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+    m.position.set(x, y, z);
+    return m;
+  }
+  // ventanas reales: marco, alféizar y vidrio; algunas rotas (solo marco) o encendidas
+  function facadeWindows(w, h, d, x, z, holeChance) {
+    const frames = [], glass = [], lit = [];
+    const floors = h > 7.2 ? 2 : 1;
+    const fh = h / floors;
+    const cols = Math.max(2, Math.floor(w / 3));
+    for (const sgn of [1, -1]) {
+      const zf = z + sgn * (d / 2);
+      for (let f = 0; f < floors; f++) {
+        const yc = f * fh + fh * 0.55;
+        if (yc + 0.9 > h - 0.2 || yc - 0.9 < 0.4) continue;
+        for (let c = 0; c < cols; c++) {
+          const xc = x - w / 2 + (c + 0.5) * (w / cols);
+          frames.push(boxAt('wf', 1.3, 1.7, 0.12, xc, yc, zf + sgn * 0.03));
+          frames.push(boxAt('ws', 1.5, 0.1, 0.35, xc, yc - 0.9, zf + sgn * 0.15));
+          if (rnd() < holeChance) continue;
+          const pane = boxAt('wg', 1.0, 1.4, 0.06, xc, yc, zf + sgn * 0.09);
+          (rnd() < 0.2 ? lit : glass).push(pane);
+        }
+      }
+    }
+    const mergeInto = (list, mat) => {
+      if (list.length === 0) return;
+      for (const m of list) m.material = mat;
+      const mm = BABYLON.Mesh.MergeMeshes(list, true, true);
+      if (mm) { mm.material = mat; cast(mm); }
+    };
+    mergeInto(frames, winFrameMat);
+    mergeInto(glass, winGlassMat);
+    mergeInto(lit, winLitMat);
+  }
+  // techo a cuatro aguas: una pirámide de base rectangular (el padre la escala a w×d)
+  function hipRoof(w, rise, d, x, y, z) {
+    const root = new BABYLON.TransformNode('hip', scene);
+    root.position.set(x, y, z);
+    root.scaling.set(w + 0.8, 1, d + 0.8);
+    const p = BABYLON.MeshBuilder.CreateCylinder('hipRoof', { height: rise, diameterTop: 0, diameterBottom: Math.SQRT2, tessellation: 4 }, scene);
+    p.parent = root;
+    p.rotation.y = Math.PI / 4;
+    p.position.y = rise / 2;
+    p.material = roofMat;
+    cast(p);
+    return root;
+  }
   function addDecal(x, z, s) {
     const p = BABYLON.MeshBuilder.CreatePlane('blood', { size: s || rr(1.2, 3) }, scene);
     p.rotation.x = Math.PI / 2;
@@ -284,8 +346,11 @@
     const h = broken ? fullH * rr(0.45, 0.7) : fullH;
     facadeBox(w, h, d, x, h / 2, z, 0.6 + rnd() * 0.35);
     addCollider(x, z, w, d);
+    facadeWindows(w, h, d, x, z, broken ? 0.35 : 0.12);
+    const dx = x + rr(-2, 2);
     if (!broken) {
-      addBox('roof', w + 0.8, 0.6, d + 0.8, roofMat, x, h + 0.3, z);
+      hipRoof(w, rr(2.2, 3.2), d, x, h, z);
+      if (rnd() < 0.5) addBox('chim', 0.8, 2.2, 0.8, roofMat, x + w * 0.25, h + 1.2, z - d * 0.2);
     } else {
       // techo colapsado: una tabla torcida y escombros alrededor
       addBox('plank', w * 0.9, 0.25, d * 0.5, roofMat, x + rr(-1, 1), h + 0.5, z + rr(-1, 1), rr(-0.35, 0.35), 0, rr(-0.3, 0.3));
@@ -294,8 +359,11 @@
           x + rr(-w / 2 - 1.5, w / 2 + 1.5), 0.3, z + rr(-d / 2 - 1.5, d / 2 + 1.5), rr(0, 3), rr(0, 3), rr(0, 3));
       }
     }
-    // puerta oscura y, a veces, ventana rota
-    addBox('door', 1.4, 2.4, 0.15, voidMat, x + rr(-2, 2), 1.2, z + d / 2 + 0.05);
+    // puerta con marco y escalón; a veces aire acondicionado en el costado
+    addBox('dframe', 1.7, 2.5, 0.12, winFrameMat, dx, 1.25, z + d / 2 + 0.02);
+    addBox('door', 1.4, 2.4, 0.15, voidMat, dx, 1.2, z + d / 2 + 0.07);
+    addBox('step', 2.0, 0.2, 0.7, M.concrete, dx, 0.1, z + d / 2 + 0.4);
+    if (rnd() < 0.4) addBox('ac', 0.6, 0.6, 0.9, acMat, x + w / 2 + 0.3, 2.2, z + rr(-2, 2));
     if (rnd() < 0.4) addBox('hole', 2.2, 2.4, 0.2, voidMat, x - w * 0.25, 1.4, z + d / 2 + 0.05);
     if (rnd() < 0.6) addDecal(x + rr(-1, 1), z + d / 2 + 1.5);
   }
@@ -307,6 +375,7 @@
     addBox('roofS', w + 0.6, 0.5, d + 0.6, roofMat, x, h + 0.25, z);
     const signMat = pick(signMats);
     addBox('sign', w * 0.7, 1.0, 0.2, rnd() < 0.5 ? signMat : debrisMat, x, h - 0.7, z + d / 2 + 0.12);
+    addBox('awn', w * 0.92, 0.15, 1.4, awnMat, x, h - 1.9, z + d / 2 + 0.6, 0.15);
     const front = z + d / 2 + 0.02;
     if (rnd() < 0.6) {
       // escaparate roto: huecos y vidrios en el piso
@@ -763,6 +832,7 @@
   }
   function npcInteract(n) {
     n.talkT = 4;
+    if (window.AZAudio) AZAudio.play('talk');
     progress.stats.talks++;
     checkMissions();
     n.yaw = Math.atan2(P.x - n.x, P.z - n.z);
@@ -860,6 +930,7 @@
     const mix = (p, q) => [0, 1, 2].map((k) => p[k] + (q[k] - p[k]) * u);
     return { p: mix(a.p, b.p), l: mix(a.l, b.l) };
   }
+  let introReplay = false;
   function startIntro() {
     introActive = true;
     introT0 = performance.now();
@@ -894,6 +965,12 @@
   function endIntro() {
     if (!introActive) return;
     introActive = false;
+    if (introReplay) {
+      introReplay = false;
+      if (introLayer) { introLayer.remove(); introLayer = null; }
+      setState('menu');
+      return;
+    }
     introDone = true;
     try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) { /* ignorar */ }
     if (introLayer) { introLayer.remove(); introLayer = null; }
@@ -937,13 +1014,14 @@
     }
     if (changed) saveProgress();
   }
-  function openShop() { invReturn = 'play'; setState('shop'); renderShop(); }
+  function openShop(from) { invReturn = from || 'play'; setState('shop'); renderShop(); }
   function buyItem(id) {
     const s = SHOP_ITEMS.find((x) => x.id === id);
     if (progress.coins < s.price) { toast('No tienes suficientes monedas'); return; }
     const res = addItem(id);
     if (res !== 'ok') { toast(res === 'peso' ? 'Demasiado peso' : 'Inventario lleno'); return; }
     progress.coins -= s.price;
+    if (window.AZAudio) AZAudio.play('buy');
     saveProgress();
     renderShop();
     toast('Compraste ' + ITEMS[id].name);
@@ -1102,6 +1180,23 @@
       armL: limb(-0.36, 1.5, 0.62, mats.arm || mats.cloth),
       armR: limb(0.36, 1.5, 0.62, mats.arm || mats.cloth),
     };
+    if (mats.shoe) {
+      part(h.legL, name + '-shoe', 0.24, 0.12, 0.36, mats.shoe, 0, -0.86, 0.08);
+      part(h.legR, name + '-shoe', 0.24, 0.12, 0.36, mats.shoe, 0, -0.86, 0.08);
+    }
+    if (mats.watch) part(h.armL, name + '-watch', 0.2, 0.1, 0.2, mats.watch, 0, -0.5, 0);
+    if (mats.hair) {
+      if (mats.hairStyle === 'ponytail') {
+        part(h.root, name + '-hair', 0.3, 0.1, 0.3, mats.hair, 0, 1.87, 0);
+        part(h.root, name + '-tail', 0.12, 0.34, 0.12, mats.hair, 0, 1.7, -0.2);
+      } else {
+        // pelo rizado: pequeñas esferas sobre la cabeza
+        for (const [hx, hy, hz] of [[0, 1.91, 0], [-0.1, 1.87, 0.02], [0.1, 1.87, 0.02], [0, 1.86, -0.1], [-0.08, 1.85, -0.08], [0.08, 1.85, -0.08]]) {
+          const s = BABYLON.MeshBuilder.CreateSphere(name + '-curl', { diameter: 0.14, segments: 6 }, scene);
+          s.parent = h.root; s.position.set(hx, hy, hz); s.material = mats.hair; cast(s);
+        }
+      }
+    }
     return h;
   }
   function animateHuman(h, t, amp, armsUp) {
@@ -1156,9 +1251,36 @@
   // ---------- jugador ----------
   const P = { x: 0, z: 12, y: 0, vy: 0, hp: 100, alive: true, grounded: true, crouch: false, scale: 1, t: 0, meleeCd: 0, swing: 0 };
   let yaw = 0, pitch = 0.1, jumpReq = false;
-  const human = buildHuman('player', { cloth: M.cloth, pants: M.pants, skin: M.skin, arm: M.cloth });
+  const charMats = {
+    skinTan: pbr('skinTan', [0.78, 0.55, 0.38], 0.6),
+    skinPale: pbr('skinPale', [0.84, 0.68, 0.58], 0.6),
+    blackCargo: pbr('blackCargo', [0.06, 0.06, 0.07], 0.85),
+    hairBlack: pbr('hairBlack', [0.04, 0.035, 0.035], 0.6),
+    hairSilver: pbr('hairSilver', [0.72, 0.73, 0.76], 0.55),
+    blackTop: pbr('blackTop', [0.05, 0.05, 0.06], 0.8),
+    grayHood: pbr('grayHood', [0.45, 0.46, 0.48], 0.85),
+    denim: pbr('denim', [0.36, 0.42, 0.5], 0.85),
+    shoeWhite: pbr('shoeW', [0.9, 0.9, 0.88], 0.5),
+    bootBlack: pbr('bootB', [0.04, 0.04, 0.05], 0.7),
+    watchDark: pbr('watch', [0.02, 0.02, 0.02], 0.3, 0.6),
+  };
+  const PLAYER_MODELS = {
+    hombre: { mats: { cloth: charMats.skinTan, arm: charMats.skinTan, pants: charMats.blackCargo, skin: charMats.skinTan, shoe: charMats.shoeWhite, hair: charMats.hairBlack, hairStyle: 'curly', watch: charMats.watchDark } },
+    mujer: { mats: { cloth: charMats.blackTop, arm: charMats.grayHood, pants: charMats.denim, skin: charMats.skinPale, shoe: charMats.bootBlack, hair: charMats.hairSilver, hairStyle: 'ponytail' } },
+  };
+  let human = null;
   const batMesh = BABYLON.MeshBuilder.CreateCylinder('bat', { height: 0.8, diameter: 0.06, tessellation: 6 }, scene);
-  batMesh.parent = human.armR; batMesh.position.set(0, -0.6, 0); batMesh.material = M.wood;
+  batMesh.material = M.wood;
+  function buildPlayerModel(kind) {
+    const spec = PLAYER_MODELS[kind] || PLAYER_MODELS.hombre;
+    batMesh.parent = null;
+    if (human) human.root.dispose();
+    human = buildHuman('player', spec.mats);
+    batMesh.parent = human.armR;
+    batMesh.position.set(0, -0.6, 0);
+    if (typeof syncPlayerVisible === 'function') syncPlayerVisible();
+  }
+  buildPlayerModel(config.character || 'hombre');
 
   // ---------- zombis ----------
   const zombies = [];
@@ -1193,10 +1315,39 @@
     part(h.root, 'zblood', 0.22, 0.3, 0.01, bloodMat, 0.06, 1.2, 0.155);
     part(h.root, 'zrip', 0.12, 0.08, 0.01, bloodMat, -0.1, 0.9, 0.155);
   }
+  // piel de zombi: manchas, venas y moretones (una textura compartida)
+  const zSkinTex = new BABYLON.DynamicTexture('zSkinTex', { width: 128, height: 128 }, scene, true);
+  {
+    const c = zSkinTex.getContext();
+    c.fillStyle = '#8f9f7e';
+    c.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 260; i++) {
+      c.fillStyle = Math.random() < 0.5 ? 'rgba(40,50,35,0.25)' : 'rgba(200,210,180,0.15)';
+      c.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 3, 1 + Math.random() * 3);
+    }
+    c.strokeStyle = 'rgba(60,70,95,0.55)';
+    c.lineWidth = 1;
+    for (let i = 0; i < 14; i++) {
+      c.beginPath();
+      let x = Math.random() * 128, y = Math.random() * 128;
+      c.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 20; y += (Math.random() - 0.5) * 20; c.lineTo(x, y); }
+      c.stroke();
+    }
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = 'rgba(70,40,80,0.35)';
+      c.beginPath();
+      c.arc(Math.random() * 128, Math.random() * 128, 4 + Math.random() * 8, 0, Math.PI * 2);
+      c.fill();
+    }
+    zSkinTex.update();
+  }
+  const zHairMats = [[0.05, 0.04, 0.04], [0.23, 0.18, 0.12], [0.55, 0.55, 0.55], [0.35, 0.25, 0.15]].map((c, n) => pbr('zhair' + n, c, 0.9));
   function makeZombie() {
     const type = pickZType();
     const def = ZTYPES[type];
     const mat = pbr('zombie-' + type, def.color, 0.7);
+    mat.albedoTexture = zSkinTex;
     const shirt = SHIRTS[(Math.random() * SHIRTS.length) | 0];
     const pants = PANTS[(Math.random() * PANTS.length) | 0];
     const h = buildHuman('zombie', {
@@ -1205,6 +1356,10 @@
       skin: mat, arm: mat,
     });
     decorateZombie(h);
+    // pelo desordenado y, a veces, una camiseta rasgada que deja ver la piel
+    part(h.root, 'zhair', 0.32, 0.12, 0.32, zHairMats[(Math.random() * zHairMats.length) | 0], 0, 1.87, 0);
+    part(h.root, 'ztuft', 0.14, 0.12, 0.14, zHairMats[(Math.random() * zHairMats.length) | 0], rr(-0.1, 0.1), 1.95, rr(-0.08, 0.04));
+    if (Math.random() < 0.5) part(h.root, 'zrag', 0.2, 0.32, 0.02, mat, rr(-0.15, 0.15), 1.25, 0.16);
     h.root.scaling.setAll(def.scale);
     const bar = BABYLON.MeshBuilder.CreatePlane('zbar', { width: 0.9, height: 0.09 }, scene);
     bar.parent = h.root;
@@ -1276,6 +1431,7 @@
   }
   function killZombie(z) {
     z.dead = true; z.respawn = 20;
+    if (window.AZAudio) AZAudio.play('hit');
     z.h.root.setEnabled(false);
     kills++; score += 100;
     progress.totalKills++;
@@ -1289,6 +1445,11 @@
   const cars = [];
   let driving = null; // auto en el que vas (null = a pie)
   const tireMat = pbr('tire', [0.04, 0.04, 0.04], 0.9);
+  const chromeMat = pbr('chrome', [0.8, 0.8, 0.82], 0.15, 1);
+  const carDarkMat = pbr('carDark', [0.05, 0.05, 0.05], 0.5);
+  const tailMat = new BABYLON.StandardMaterial('tailLamp', scene);
+  tailMat.emissiveColor = new BABYLON.Color3(0.9, 0.05, 0.03);
+  tailMat.disableLighting = true;
   const glassMat = pbr('glass', [0.05, 0.07, 0.09], 0.15, 0.6);
   // Tipos de auto: cada uno con carrocería, cabina y conducción propias.
   // body: [ancho, alto, largo], y0: altura de la base, cab: [ancho, alto, largo, z, y] de la cabina
@@ -1318,7 +1479,7 @@
   function makeCar(x, z, yaw, typeIdx) {
     const T = CAR_TYPES[typeIdx % CAR_TYPES.length];
     const root = new BABYLON.TransformNode('car', scene);
-    const mat = pbr('car-body-' + cars.length, T.col, 0.45, 0.4);
+    const mat = pbr('car-body-' + cars.length, T.col, 0.28, 0.5);
     const [bw, bh, bl] = T.body;
     const bY = T.y0;
     part(root, 'car-body', bw, bh, bl, mat, 0, bY + bh / 2, 0);
@@ -1337,11 +1498,27 @@
       w.position.set(wx * (bw / 2 - 0.02), wr, wz * (bl / 2 - 0.7));
       w.material = tireMat;
       cast(w);
+      const rim = BABYLON.MeshBuilder.CreateCylinder('rim', { height: 0.44, diameter: wr * 1.2, tessellation: 12 }, scene);
+      rim.rotation.z = Math.PI / 2;
+      rim.parent = root;
+      rim.position.set(wx * (bw / 2 - 0.02), wr, wz * (bl / 2 - 0.7));
+      rim.material = chromeMat;
+      cast(rim);
     }
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
     part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, -bw * 0.3, bY + bh * 0.5, bl / 2 + 0.02);
     part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, bw * 0.3, bY + bh * 0.5, bl / 2 + 0.02);
+    // defensas cromadas, luces traseras, espejos y líneas de puertas
+    part(root, 'car-bump', bw * 0.95, 0.18, 0.12, chromeMat, 0, bY + 0.25, bl / 2 + 0.08);
+    part(root, 'car-bump', bw * 0.95, 0.18, 0.12, chromeMat, 0, bY + 0.25, -bl / 2 - 0.08);
+    part(root, 'car-tail', 0.35, 0.18, 0.1, tailMat, -bw * 0.32, bY + bh * 0.55, -bl / 2 - 0.03);
+    part(root, 'car-tail', 0.35, 0.18, 0.1, tailMat, bw * 0.32, bY + bh * 0.55, -bl / 2 - 0.03);
+    for (const sx of [-1, 1]) {
+      part(root, 'car-mirror', 0.18, 0.15, 0.18, carDarkMat, sx * (bw / 2 + 0.12), cy - 0.1, cz + 0.6);
+      part(root, 'car-seam', 0.02, bh * 0.7, 0.02, carDarkMat, sx * (bw / 2 + 0.005), bY + bh / 2, 0);
+      part(root, 'car-seam', 0.02, bh * 0.7, 0.02, carDarkMat, sx * (bw / 2 + 0.005), bY + bh / 2, bl * 0.25);
+    }
     const car = { root, x, z, yaw, speed: 0, type: T };
     cars.push(car);
     return car;
@@ -1406,9 +1583,7 @@
   }
 
   // ---------- acciones ----------
-  let state = 'menu';
   let camMode = 'third';
-  let invReturn = 'menu';
   let hurtFlash = 0;
   let runActive = false, runT0 = 0;
   let kills = 0, score = 0;
@@ -1417,6 +1592,7 @@
   const keys = {};
 
   function toast(msg) {
+    if (config.toasts === false) return;
     const el = $('toast');
     el.textContent = msg;
     el.classList.add('show');
@@ -1433,16 +1609,18 @@
   }
   function hurtPlayer(n, fromX, fromZ) {
     if (!P.alive) return;
+    if (window.AZAudio) AZAudio.play('hurt');
     P.hp = Math.max(0, P.hp - n);
     hurtFlash = 1;
     if (fromX !== undefined) showDir(Math.atan2(fromX - P.x, fromZ - P.z) - yaw);
-    if (P.hp <= 0) { P.alive = false; endRun('death'); setState('dead'); }
+    if (P.hp <= 0) { P.alive = false; endRun('death'); setState('dead'); if (window.AZAudio) AZAudio.play('death'); }
   }
   function equippedDef() { return inventory.find((s) => s.id === equipped); }
 
   function attack() {
     if (P.meleeCd > 0 || !P.alive) return;
     P.meleeCd = 0.55;
+    if (window.AZAudio) AZAudio.play('swing');
     P.swing = 0.25;
     alertZombies(P.x, P.z, 25);
     const stack = equippedDef();
@@ -1505,6 +1683,7 @@
     best.mesh.dispose();
     pickups.splice(pickups.indexOf(best), 1);
     toast('Recogido: ' + ITEMS[best.id].name);
+    if (window.AZAudio) AZAudio.play('pickup');
     progress.stats.pickups++;
     checkMissions();
   }
@@ -1543,7 +1722,7 @@
   const OVERLAYS = { menu: 'menu', config: 'config', pause: 'pause', inv: 'inventory', dead: 'dead', shop: 'shop' };
   function inRun() { return state === 'play' || state === 'pause' || state === 'inv' || state === 'dead' || state === 'shop'; }
   function syncPlayerVisible() {
-    const lobby = state === 'menu' || state === 'config';
+    const lobby = lobbyView();
     human.root.setEnabled(lobby || (inRun() && camMode === 'third' && !driving));
   }
   function setLobby(on) {
@@ -1557,16 +1736,21 @@
     zombies.forEach((z) => z.h.root.setEnabled(!on && !z.dead && !mpMode));
     torch.intensity = on || config.quality === 'low' ? 0 : 0.6;
   }
+  // Menú, configuración, y mochila/tienda abiertas desde el lobby: se ven como lobby
+  function lobbyView() {
+    return state === 'menu' || state === 'config' || ((state === 'inv' || state === 'shop') && invReturn === 'menu');
+  }
   function setState(s) {
     if (s === 'menu') { endRun('quit'); if (mpMode) mpLeave(); saveProgress(); }
     state = s;
     for (const id of Object.values(OVERLAYS)) $(id).classList.toggle('open', OVERLAYS[s] === id);
-    $('hud').classList.toggle('open', inRun());
+    $('hud').classList.toggle('open', inRun() && !lobbyView());
     joy.x = 0; joy.y = 0; input.run = false;
     for (const k in keys) keys[k] = false;
     if (s === 'inv') renderInventory();
-    setLobby(s === 'menu' || s === 'config');
+    setLobby(lobbyView());
     syncPlayerVisible();
+    if (window.AZAudio) AZAudio.mood(inRun() && !lobbyView() ? 'run' : 'menu');
   }
   function openInventory(from) { invReturn = from; setState('inv'); }
 
@@ -1672,7 +1856,7 @@
     if (e.pointerId !== lookId) return;
     const k = 0.0035 * config.sens;
     yaw += (e.clientX - lastX) * k;
-    pitch = clamp(pitch - (e.clientY - lastY) * k, -1.1, 1.1);
+    pitch = clamp(pitch - (e.clientY - lastY) * k * (config.invertY ? -1 : 1), -1.1, 1.1);
     lastX = e.clientX; lastY = e.clientY;
   });
   const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
@@ -2145,6 +2329,8 @@
     $('cfgNote').textContent = 'Calidad guardada. Se aplica al reabrir la app.';
   });
   $('sensRange').value = String(config.sens);
+  $('charSel').value = config.character || 'hombre';
+  $('charSel').addEventListener('change', (e) => { config.character = e.target.value; saveConfig(); buildPlayerModel(config.character); });
   $('sensRange').addEventListener('input', (e) => { config.sens = Number(e.target.value); saveConfig(); });
 
   // ---------- bucle principal ----------
@@ -2554,4 +2740,20 @@
   });
   window.addEventListener('resize', () => engine.resize());
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') setState('pause'); });
+
+  // Puente para la capa de interfaz (ui.js): sólo expone lo que la interfaz necesita
+  window.AZGame = {
+    engine, scene, config, saveConfig, progress, saveProgress, MISSIONS, SHOP_ITEMS,
+    buildPlayerModel, setState, openShop, renderShop, toast,
+    startRun,
+    replayIntro() { introReplay = true; startIntro(); },
+    resetProgress() {
+      progress.coins = 0; progress.totalKills = 0;
+      Object.assign(progress.stats, { pickups: 0, talks: 0, gate: 0 });
+      for (const k of Object.keys(progress.done)) delete progress.done[k];
+      saveProgress();
+    },
+    fps: () => engine.getFps(),
+    inGame: () => inRun() && !lobbyView(),
+  };
 })();

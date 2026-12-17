@@ -23,33 +23,60 @@
 <body>
   <canvas id="scene"></canvas>
 
-  <!-- LOBBY (pantalla principal) -->
+  <!-- ICONOS (sprite SVG original, sin imágenes externas) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6" fill="currentColor"/><path d="M2.5 20c0-4 3-6.2 6.5-6.2s6.5 2.2 6.5 6.2z" fill="currentColor"/><circle cx="17" cy="9" r="2.8" fill="currentColor" opacity=".6"/><path d="M16 14.2c3.3 0 5.5 1.8 5.5 5.3h-4" fill="currentColor" opacity=".6"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2"/><rect x="7" y="13" width="4" height="3" fill="currentColor"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 3h10v5a5 5 0 01-10 0z" fill="currentColor"/><path d="M7 5H4v2a3 3 0 003 3M17 5h3v2a3 3 0 01-3 3" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="10.5" y="13" width="3" height="4" fill="currentColor"/><rect x="7" y="17" width="10" height="3" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-id" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.4" fill="currentColor"/><path d="M8 11h8l1.5 9h-3l-.5-5h-2l-.5 5h-3z" fill="currentColor"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M8 8V6a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="4" y="8" width="16" height="13" rx="2.5" fill="currentColor"/></symbol>
+    <symbol id="i-shop" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5z" fill="currentColor"/><path d="M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="5" y="12" width="14" height="9" fill="currentColor" opacity=".85"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="3 2.3"/><circle cx="12" cy="12" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/></symbol>
+  </svg>
+
+  <!-- LOBBY (pantalla principal, estilo battle royale) -->
   <div id="lobbyBg"></div>
   <div id="menu" class="overlay">
-    <div class="lobby">
-      <header class="lobby-top">
+    <div class="ff-lobby">
+      <header class="ff-top">
         <div class="profile">
           <div class="avatar">I</div>
           <div><b>Invitado</b><span>Sin cuenta · sesión local</span></div>
         </div>
-        <div class="status-chip">SIN CONEXIÓN</div>
+        <div class="ff-coins" title="Monedas"><svg class="ico"><use href="#i-bolt"/></svg><b id="ffCoins">0</b></div>
+        <button class="ff-gear" data-go="config" aria-label="Configuración"><svg class="ico"><use href="#i-gear"/></svg></button>
       </header>
 
-      <nav class="lobby-nav">
-        <button data-inv-menu>INVENTARIO</button>
-        <button data-go="config">CONFIGURACIÓN</button>
-        <button data-mp-open>MULTIJUGADOR</button>
-        <button data-open-map>MAPA</button>
-        <button data-open-profile>PERFIL</button>
-        <button data-open-friends>AMIGOS</button>
-        <button data-pending="EVENTOS">EVENTOS <small>Pendiente</small></button>
-        <button data-pending="MISIONES">MISIONES <small>Pendiente</small></button>
-        <button data-rank>CLASIFICACIÓN</button>
-      </nav>
+      <aside class="ff-side ff-left">
+        <button data-open-friends><svg class="ico"><use href="#i-users"/></svg><span>Amigos</span></button>
+        <button data-rank><svg class="ico"><use href="#i-trophy"/></svg><span>Clasificación</span></button>
+        <button data-ui="events"><svg class="ico"><use href="#i-cal"/></svg><span>Eventos</span></button>
+      </aside>
+      <aside class="ff-side ff-right">
+        <button data-open-profile><svg class="ico"><use href="#i-id"/></svg><span>Perfil</span></button>
+        <button data-open-map><svg class="ico"><use href="#i-map"/></svg><span>Mapa</span></button>
+      </aside>
 
-      <div class="chat-bar">CHAT GLOBAL · Pendiente</div>
-      <button class="invite-btn" disabled>INVITAR <small>Pendiente</small></button>
-      <button class="play-btn" data-flow-start>INICIAR</button>
+      <div class="ff-stage">
+        <div class="ff-modes" role="tablist" aria-label="Modo de juego">
+          <button role="tab" data-mode="solo" class="on" aria-selected="true">SOLO</button>
+          <button role="tab" data-mode="multi" aria-selected="false">MULTIJUGADOR</button>
+        </div>
+        <div class="ff-mode-note" id="ffModeNote">Sobrevive solo en la ciudad. Tu progreso se guarda en este dispositivo.</div>
+        <button class="ff-play" data-ui="play">JUGAR</button>
+        <!-- botones reales que usa el juego (se disparan desde JUGAR según el modo) -->
+        <button class="ff-hidden" data-flow-start tabindex="-1" aria-hidden="true">INICIAR</button>
+        <button class="ff-hidden" data-mp-open tabindex="-1" aria-hidden="true">MULTIJUGADOR</button>
+      </div>
+
+      <nav class="ff-bottom">
+        <button data-inv-menu><svg class="ico"><use href="#i-bag"/></svg><span>Mochila</span></button>
+        <button data-ui="shop"><svg class="ico"><use href="#i-shop"/></svg><span>Tienda</span></button>
+        <button data-ui="chars"><svg class="ico"><use href="#i-person"/></svg><span>Personaje</span></button>
+      </nav>
     </div>
   </div>
 
@@ -204,10 +231,16 @@
     </div>
   </div>
 
-  <!-- CONFIGURACIÓN -->
+  <!-- CONFIGURACIÓN COMPLETA -->
   <div id="config" class="overlay">
-    <div class="panel">
+    <div class="panel ff-config">
       <h2>CONFIGURACIÓN</h2>
+
+      <h3>Sensibilidad y controles</h3>
+      <div class="config-row"><span>Sensibilidad de cámara</span><input id="sensRange" type="range" min="0.5" max="2" step="0.1"></div>
+      <label class="config-row"><span>Invertir eje vertical</span><input id="invertY" type="checkbox"></label>
+
+      <h3>Gráficos</h3>
       <div class="config-row">
         <span>Calidad gráfica</span>
         <select id="qualitySel">
@@ -216,12 +249,69 @@
           <option value="high">Alta</option>
         </select>
       </div>
+      <label class="config-row"><span>Mostrar FPS</span><input id="fpsShow" type="checkbox"></label>
+      <p class="muted" id="fpsOut"></p>
+
+      <h3>Sonido</h3>
+      <label class="config-row"><span>Sonido activado</span><input id="aEnabled" type="checkbox"></label>
+      <label class="config-row"><span>Silenciar todo</span><input id="aMute" type="checkbox"></label>
+      <div class="config-row"><span>Volumen general</span><input id="aMaster" type="range" min="0" max="1" step="0.05"></div>
+      <div class="config-row"><span>Efectos</span><input id="aSfx" type="range" min="0" max="1" step="0.05"></div>
+      <div class="config-row"><span>Música y ambiente</span><input id="aMusic" type="range" min="0" max="1" step="0.05"></div>
+      <div class="config-row"><span>Sonidos especiales</span><input id="aSpecial" type="range" min="0" max="1" step="0.05"></div>
+      <div class="sc-row"><button id="aPrev" class="wide">PROBAR SONIDO</button></div>
+
+      <h3>Notificaciones y pantalla</h3>
+      <label class="config-row"><span>Mensajes en pantalla</span><input id="toastsOn" type="checkbox"></label>
+      <label class="config-row"><span>Mantener la pantalla encendida</span><input id="wakeOn" type="checkbox"></label>
+      <div class="sc-row"><button id="fsBtn" class="wide">PANTALLA COMPLETA</button></div>
+
+      <h3>General</h3>
       <div class="config-row">
-        <span>Sensibilidad</span>
-        <input id="sensRange" type="range" min="0.5" max="2" step="0.1">
+        <span>Personaje</span>
+        <select id="charSel">
+          <option value="hombre">Hombre</option>
+          <option value="mujer">Mujer</option>
+        </select>
       </div>
+      <div class="config-row"><span>Idioma</span><span class="muted">Español (único disponible)</span></div>
       <p class="muted" id="cfgNote">La calidad se detecta según tu teléfono. Puedes cambiarla aquí.</p>
+      <div class="sc-row"><button id="replayIntro" class="wide">VER INTRODUCCIÓN</button></div>
+      <div class="sc-row"><button id="resetCfg" class="wide">RESTABLECER AJUSTES</button></div>
+      <div class="sc-row"><button id="resetProg" class="wide ff-danger">BORRAR PROGRESO</button></div>
+      <p class="muted" id="cfgMsg"></p>
+
       <button data-go="menu" class="wide">VOLVER</button>
+    </div>
+  </div>
+
+  <!-- PERSONAJES -->
+  <div id="chars" class="overlay">
+    <div class="panel">
+      <h2>PERSONAJE</h2>
+      <p class="muted">Elige quién sobrevive. Se guarda en este dispositivo.</p>
+      <div class="ff-cards">
+        <button class="ff-card" data-char="hombre">
+          <span class="ff-card-name">Hombre</span>
+          <span class="ff-card-desc">Pantalón cargo negro, zapatillas blancas, reloj negro.</span>
+        </button>
+        <button class="ff-card" data-char="mujer">
+          <span class="ff-card-name">Mujer</span>
+          <span class="ff-card-desc">Cabello plateado en coleta, sudadera gris, botas negras.</span>
+        </button>
+      </div>
+      <button data-ui="close" class="wide">LISTO</button>
+    </div>
+  </div>
+
+  <!-- EVENTOS Y MISIONES -->
+  <div id="events" class="overlay">
+    <div class="panel">
+      <h2>EVENTOS</h2>
+      <p class="muted">Misiones activas. Se completan jugando.</p>
+      <div id="evList" class="ff-list"></div>
+      <p class="muted ff-foot">Los eventos mundiales necesitan el servidor de eventos. Por ahora sólo se muestran tus misiones.</p>
+      <button data-ui="close" class="wide">CERRAR</button>
     </div>
   </div>
 
@@ -293,6 +383,8 @@
     </div>
   </div>
 
+  <script src="audio.js"></script>
   <script src="game.js"></script>
+  <script src="ui.js"></script>
 </body>
 </html>
