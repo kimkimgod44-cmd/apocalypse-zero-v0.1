@@ -6,19 +6,31 @@
   <meta name="theme-color" content="#000000">
   <title>APOCALYPSE ZERO</title>
   <link rel="stylesheet" href="apocalypse.css">
+  <link rel="stylesheet" href="lobby.css">
+  <style>
+    #dmgDir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+    #dmgDir.show { opacity: 1; }
+    #dmgDir .tri { position: absolute; left: -14px; top: -38vh; width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 26px solid #c62828; }
+  </style>
   <!-- Babylon.js fijado a una versión concreta (no "latest") -->
   <script src="https://cdn.jsdelivr.net/npm/babylonjs@7.0.0/babylon.js"></script>
 </head>
 <body>
   <canvas id="scene"></canvas>
 
-  <!-- MENÚ PRINCIPAL -->
+  <!-- LOBBY (pantalla principal) -->
+  <div id="lobbyBg"></div>
   <div id="menu" class="overlay">
-    <div class="panel">
-      <h1>APOCALYPSE ZERO</h1>
-      <p class="sub">Supervivencia zombi · versión jugable 0.1</p>
-      <nav class="menu-list">
-        <button data-start>JUGAR <small>Solitario</small></button>
+    <div class="lobby">
+      <header class="lobby-top">
+        <div class="profile">
+          <div class="avatar">I</div>
+          <div><b>Invitado</b><span>Sin cuenta · sesión local</span></div>
+        </div>
+        <div class="status-chip">SIN CONEXIÓN</div>
+      </header>
+
+      <nav class="lobby-nav">
         <button data-inv-menu>INVENTARIO</button>
         <button data-go="config">CONFIGURACIÓN</button>
         <button disabled>MULTIJUGADOR <small>Pendiente</small></button>
@@ -29,6 +41,10 @@
         <button disabled>MISIONES <small>Pendiente</small></button>
         <button disabled>CLASIFICACIÓN <small>Pendiente</small></button>
       </nav>
+
+      <div class="chat-bar">CHAT GLOBAL · Pendiente</div>
+      <button class="invite-btn" disabled>INVITAR <small>Pendiente</small></button>
+      <button class="play-btn" data-start>INICIAR</button>
     </div>
   </div>
 
@@ -86,6 +102,7 @@
   <div id="hud">
     <div id="lookZone"></div>
     <div id="hurt"></div>
+    <div id="dmgDir"><div class="tri"></div></div>
     <div id="hp"><div id="hpFill"></div></div>
     <div id="weapon">Sin arma</div>
     <div id="toast"></div>

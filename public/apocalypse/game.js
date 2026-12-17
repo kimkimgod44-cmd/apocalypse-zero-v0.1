@@ -21,21 +21,25 @@
 
   // ---------- motor y escena ----------
   const canvas = $('scene');
-  const engine = new BABYLON.Engine(canvas, config.quality !== 'low', { stencil: false, preserveDrawingBuffer: false }, true);
+  const engine = new BABYLON.Engine(canvas, config.quality !== 'low', { stencil: false, preserveDrawingBuffer: false, alpha: true, premultipliedAlpha: false }, true);
   engine.setHardwareScalingLevel({ low: 1.6, medium: 1.25, high: 1 }[config.quality] || 1.25);
 
   const scene = new BABYLON.Scene(engine);
-  scene.clearColor = new BABYLON.Color4(0.02, 0.02, 0.03, 1);
+  scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
   scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
   scene.fogDensity = config.quality === 'low' ? 0.02 : 0.012;
   scene.fogColor = new BABYLON.Color3(0.04, 0.04, 0.05);
 
   const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
-  hemi.intensity = 0.55;
-  hemi.groundColor = new BABYLON.Color3(0.05, 0.05, 0.06);
+  hemi.intensity = 0.7;
+  hemi.groundColor = new BABYLON.Color3(0.08, 0.08, 0.09);
   const sun = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.5, -1, -0.35), scene);
   sun.position = new BABYLON.Vector3(60, 90, 40);
   sun.intensity = 0.9;
+  // linterna que sigue al personaje (solo en calidad media y alta)
+  const torch = new BABYLON.PointLight('torch', new BABYLON.Vector3(0, 2, 0), scene);
+  torch.intensity = config.quality === 'low' ? 0 : 0.6;
+  torch.range = 16;
 
   let shadows = null;
   if (config.quality !== 'low') {
@@ -164,6 +168,8 @@
     addCollider(x, z, 0.5, 0.5);
   }
 
+  const cityMeshes = scene.meshes.slice(); // todo lo construido hasta aquí es la ciudad
+
   // ---------- personajes (esqueleto simple con articulaciones) ----------
   function part(parent, name, w, h, d, mat, x, y, z) {
     const m = BABYLON.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
@@ -250,22 +256,32 @@
   const zombies = [];
   // Tipos de zombi (esta versión: normal, rápido y resistente)
   const ZTYPES = {
-    normal: { hp: 70, spd: 1.7, dmg: 10, scale: 1, color: [0.35, 0.42, 0.3] },
-    rapido: { hp: 45, spd: 3.3, dmg: 8, scale: 0.92, color: [0.42, 0.36, 0.3] },
-    resistente: { hp: 160, spd: 1.2, dmg: 18, scale: 1.18, color: [0.22, 0.26, 0.2] },
+    normal: { hp: 70, spd: 1.7, dmg: 10, scale: 1, color: [0.5, 0.64, 0.4] },
+    rapido: { hp: 45, spd: 3.3, dmg: 8, scale: 0.92, color: [0.7, 0.5, 0.36] },
+    resistente: { hp: 160, spd: 1.2, dmg: 18, scale: 1.18, color: [0.36, 0.5, 0.36] },
   };
   function pickZType() {
     const r = rnd();
     return r < 0.6 ? 'normal' : r < 0.85 ? 'rapido' : 'resistente';
   }
+  const barMat = new BABYLON.StandardMaterial('zbarMat', scene);
+  barMat.disableLighting = true;
+  barMat.emissiveColor = new BABYLON.Color3(0.85, 0.85, 0.85);
+  barMat.backFaceCulling = false;
   function makeZombie() {
     const type = pickZType();
     const def = ZTYPES[type];
     const mat = pbr('zombie-' + type, def.color, 0.7);
     const h = buildHuman('zombie', { cloth: M.cloth, pants: M.pants, skin: mat, arm: mat });
     h.root.scaling.setAll(def.scale);
+    const bar = BABYLON.MeshBuilder.CreatePlane('zbar', { width: 0.9, height: 0.09 }, scene);
+    bar.parent = h.root;
+    bar.position.set(0, 2.05, 0);
+    bar.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+    bar.material = barMat;
+    bar.setEnabled(false);
     h.armL.rotation.x = -1.2; h.armR.rotation.x = -1.2;
-    const z = { type, def, h, mat, x: 0, z: 0, hp: def.hp, state: 'wander', cool: 0, tx: 0, tz: 0, wt: 0, dead: false, respawn: 0, flash: 0, yaw: 0, anim: 0, home: { x: 0, z: 0 }, alertT: 0 };
+    const z = { type, def, h, mat, bar, x: 0, z: 0, hp: def.hp, state: 'wander', cool: 0, tx: 0, tz: 0, wt: 0, dead: false, respawn: 0, flash: 0, yaw: 0, anim: 0, home: { x: 0, z: 0 }, alertT: 0 };
     zombies.push(z);
     return z;
   }
@@ -301,7 +317,7 @@
       if (d > 1.3) { mx = dx / d; mz = dz / d; sp = z.def.spd; }
       else {
         z.cool -= dt;
-        if (z.cool <= 0 && P.alive) { z.cool = 1.2; hurtPlayer(z.def.dmg); }
+        if (z.cool <= 0 && P.alive) { z.cool = 1.2; hurtPlayer(z.def.dmg, z.x, z.z); }
       }
     } else {
       z.wt -= dt;
@@ -323,6 +339,8 @@
     z.flash = Math.max(0, z.flash - dt);
     z.h.root.position.set(z.x, 0, z.z);
     z.h.root.rotation.y = z.yaw;
+    z.bar.scaling.x = Math.max(0.01, z.hp / z.def.hp);
+    z.bar.setEnabled(z.state === 'chase' || z.flash > 0);
     animateHuman(z.h, z.anim, sp > 0 ? 0.6 : 0, true);
   }
   function killZombie(z) {
@@ -349,10 +367,19 @@
     clearTimeout(toast.t);
     toast.t = setTimeout(() => el.classList.remove('show'), 1600);
   }
-  function hurtPlayer(n) {
+  let dirTimer = 0;
+  function showDir(rel) {
+    const el = $('dmgDir');
+    el.style.transform = 'rotate(' + (rel * 180) / Math.PI + 'deg)';
+    el.classList.add('show');
+    clearTimeout(dirTimer);
+    dirTimer = setTimeout(() => el.classList.remove('show'), 1200);
+  }
+  function hurtPlayer(n, fromX, fromZ) {
     if (!P.alive) return;
     P.hp = Math.max(0, P.hp - n);
     hurtFlash = 1;
+    if (fromX !== undefined) showDir(Math.atan2(fromX - P.x, fromZ - P.z) - yaw);
     if (P.hp <= 0) { P.alive = false; setState('dead'); }
   }
   function equippedDef() { return inventory.find((s) => s.id === equipped); }
@@ -436,7 +463,17 @@
   // ---------- estado y pantallas ----------
   const OVERLAYS = { menu: 'menu', config: 'config', pause: 'pause', inv: 'inventory', dead: 'dead' };
   function inRun() { return state === 'play' || state === 'pause' || state === 'inv' || state === 'dead'; }
-  function syncPlayerVisible() { human.root.setEnabled(inRun() && camMode === 'third'); }
+  function syncPlayerVisible() {
+    const lobby = state === 'menu' || state === 'config';
+    human.root.setEnabled(lobby || (inRun() && camMode === 'third'));
+  }
+  function setLobby(on) {
+    document.body.classList.toggle('lobby', on);
+    cityMeshes.forEach((m) => m.setEnabled(!on));
+    pickups.forEach((p) => p.mesh.setEnabled(!on));
+    zombies.forEach((z) => z.h.root.setEnabled(!on && !z.dead));
+    torch.intensity = on || config.quality === 'low' ? 0 : 0.6;
+  }
   function setState(s) {
     state = s;
     for (const id of Object.values(OVERLAYS)) $(id).classList.toggle('open', OVERLAYS[s] === id);
@@ -444,6 +481,7 @@
     joy.x = 0; joy.y = 0; input.run = false;
     for (const k in keys) keys[k] = false;
     if (s === 'inv') renderInventory();
+    setLobby(s === 'menu' || s === 'config');
     syncPlayerVisible();
   }
   function openInventory(from) { invReturn = from; setState('inv'); }
@@ -645,11 +683,13 @@
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const dx = Math.sin(yaw) * cp, dy = sp, dz = Math.cos(yaw) * cp;
     if (!inRun()) {
-      // menú: cámara orbitando la ciudad
-      yaw += 0.0015;
-      const a = yaw;
-      cam.position.set(Math.sin(a) * 60, 22, Math.cos(a) * 60);
-      cam.setTarget(new BABYLON.Vector3(0, 6, 0));
+      // lobby: el personaje queda centrado, de frente a la cámara, girando despacio
+      human.root.position.set(0, 0, 0);
+      human.root.rotation.y = Math.sin(performance.now() / 4000) * 0.5;
+      human.root.scaling.y = 1;
+      animateHuman(human, 0, 0, false);
+      cam.position.set(0, 1.45, -4.6);
+      cam.setTarget(new BABYLON.Vector3(0, 1.0, 0));
       return;
     }
     if (camMode === 'first') {
@@ -688,6 +728,7 @@
     }
     updateCamera();
     if (inRun()) {
+      torch.position.set(P.x, P.y + 1.6, P.z);
       $('hpFill').style.width = P.hp + '%';
       $('weapon').textContent = equippedDef() ? ITEMS[equippedDef().id].name : 'Sin arma';
       $('hurt').style.opacity = String(hurtFlash * 0.9);
