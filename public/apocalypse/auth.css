@@ -1,0 +1,131 @@
+/* ---------- PANTALLAS DE ACCESO Y CARGA (a pantalla completa, estiradas) ---------- */
+.flow {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  background: #000 no-repeat;
+  background-size: 100% 100%; /* estirada para cubrir toda la pantalla */
+}
+.flow.open { display: block; }
+.flow button,
+.flow input { position: absolute; font: inherit; }
+
+/* zona de un control: porcentajes de la imagen original */
+.hot {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.hot:hover { background: rgba(255, 255, 255, 0.06); }
+.hot:active { background: rgba(255, 255, 255, 0.12); }
+
+.field {
+  position: absolute;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #fff;
+  font-size: min(4.2vh, 18px);
+  outline: none;
+}
+.field::placeholder { color: transparent; }
+.field:focus { background: rgba(255, 255, 255, 0.05); border-radius: 999px; }
+
+.flow-back {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(10, 10, 10, 0.85);
+  border: 1px solid #444;
+  border-radius: 10px;
+  cursor: pointer;
+  z-index: 2;
+}
+.flow-msg {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 3%;
+  text-align: center;
+  font-size: 13px;
+  color: #ff8a80;
+  min-height: 1.2em;
+  pointer-events: none;
+}
+
+/* ---------- pantalla de carga ---------- */
+#loading { background-image: url(assets/loading.jpg); }
+.lb-cover {
+  position: absolute;
+  left: 27.5%;
+  top: 70.2%;
+  width: 38.8%;
+  height: 6%;
+  background: #070707;
+}
+.lb-pct-cover {
+  position: absolute;
+  left: 66.9%;
+  top: 71.2%;
+  width: 5.4%;
+  height: 4.2%;
+  background: #070707;
+}
+.lb-track {
+  position: absolute;
+  left: 28.2%;
+  top: 70.9%;
+  width: 37.6%;
+  height: 4.8%;
+  border: 2px solid #bbb;
+  border-radius: 999px;
+  background: #0a0a0a;
+  overflow: hidden;
+}
+.lb-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(#f4f4f4, #9a9a9a);
+}
+.lb-pct {
+  position: absolute;
+  left: 67.2%;
+  top: 71.2%;
+  width: 7%;
+  height: 4.6%;
+  display: flex;
+  align-items: center;
+  color: #ddd;
+  font-weight: 700;
+  font-size: min(3.4vh, 16px);
+}
+
+/* ---------- BIENVENIDA ---------- */
+#auth-welcome { background-image: url(assets/auth-welcome.jpg); }
+#auth-welcome .w-login { left: 10.3%; top: 56.9%; width: 80.6%; height: 11.6%; }
+#auth-welcome .w-register { left: 10.3%; top: 72.1%; width: 80.6%; height: 11.6%; }
+
+/* ---------- REGISTRARSE ---------- */
+#auth-register { background-image: url(assets/auth-register.jpg); }
+#auth-register .r-name { left: 8.56%; top: 39.5%; width: 82.9%; height: 8.5%; padding-left: 22.5%; }
+#auth-register .r-email { left: 8.56%; top: 50.4%; width: 82.9%; height: 8.2%; padding-left: 22.5%; }
+#auth-register .r-pw { left: 8.56%; top: 60.9%; width: 82.9%; height: 8.1%; padding-left: 22.5%; }
+#auth-register .r-pw2 { left: 8.56%; top: 70.5%; width: 82.9%; height: 7.9%; padding-left: 22.5%; }
+#auth-register .r-submit { left: 8.7%; top: 81.7%; width: 82.9%; height: 8.7%; }
+
+/* ---------- INICIAR SESIÓN ---------- */
+#auth-login { background-image: url(assets/auth-login.jpg); }
+#auth-login .l-email { left: 8.2%; top: 46.4%; width: 84.4%; height: 9.3%; padding-left: 22.9%; }
+#auth-login .l-pw { left: 8.2%; top: 58%; width: 84.4%; height: 9.3%; padding-left: 22.9%; }
+#auth-login .l-forgot { left: 30.9%; top: 71%; width: 43.9%; height: 3.5%; color: transparent; }
+#auth-login .l-submit { left: 9%; top: 78.9%; width: 83.4%; height: 9.9%; }
