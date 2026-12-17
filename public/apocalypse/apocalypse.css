@@ -1,0 +1,288 @@
+:root {
+  --panel: #0d0d0d;
+  --g1: #161616;
+  --g2: #222;
+  --g3: #333;
+  --g4: #555;
+  --g5: #9a9a9a;
+  --txt: #fff;
+  --sub: #bdbdbd;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  color: var(--txt);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+canvas#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+
+/* ---------- superposiciones (menús y paneles) ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.82);
+  z-index: 20;
+}
+.overlay.open { display: flex; }
+
+.panel {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--g3);
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  animation: rise 0.25s ease;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+h1 {
+  font-size: 26px;
+  letter-spacing: 3px;
+  margin: 0 0 4px;
+  text-align: center;
+}
+h2 {
+  font-size: 18px;
+  letter-spacing: 2px;
+  margin: 0 0 14px;
+  text-align: center;
+}
+.sub {
+  color: var(--g5);
+  font-size: 13px;
+  text-align: center;
+  margin: 0 0 18px;
+}
+.muted { color: var(--g5); font-size: 13px; }
+h3 {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: var(--g5);
+  margin: 16px 0 8px;
+  text-transform: uppercase;
+}
+
+/* ---------- botones (negro y gris) ---------- */
+button {
+  font: inherit;
+  color: var(--txt);
+  background: linear-gradient(#1c1c1c, #0f0f0f);
+  border: 1px solid var(--g3);
+  border-radius: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+button:hover { border-color: var(--g4); background: #1f1f1f; }
+button:active { transform: scale(0.98); background: #2a2a2a; }
+button:disabled {
+  color: #666;
+  background: #101010;
+  border-color: #1f1f1f;
+  cursor: not-allowed;
+}
+button.wide { width: 100%; margin-top: 10px; }
+
+.menu-list { display: grid; gap: 10px; }
+.menu-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-align: left;
+}
+.menu-list small {
+  font-size: 11px;
+  color: var(--g5);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--g2);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: #0a0a0a;
+}
+.row .info { flex: 1; min-width: 0; }
+.row .info b { display: block; font-size: 14px; }
+.row .info span { font-size: 12px; color: var(--g5); }
+.row button { padding: 8px 10px; font-size: 12px; }
+
+.config-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+select {
+  background: #111;
+  color: #fff;
+  border: 1px solid var(--g3);
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+}
+input[type="range"] { accent-color: #bdbdbd; width: 55%; }
+
+/* ---------- HUD de partida ---------- */
+#hud {
+  position: fixed;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  z-index: 10;
+}
+#hud.open { display: block; }
+#hud button { pointer-events: auto; }
+
+#lookZone {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+#hurt {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(transparent 55%, rgba(120, 0, 0, 0.7));
+  opacity: 0;
+}
+#hp {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 14px;
+  width: 38%;
+  max-width: 220px;
+  height: 10px;
+  background: #1a1a1a;
+  border: 1px solid var(--g3);
+  border-radius: 6px;
+  overflow: hidden;
+}
+#hpFill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #666, #eee);
+  transition: width 0.2s;
+}
+#weapon {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 18px);
+  left: 14px;
+  font-size: 12px;
+  color: var(--sub);
+  letter-spacing: 1px;
+}
+#toast {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid var(--g3);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 0.25s;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#toast.show { opacity: 1; }
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.7;
+}
+#btnPause {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  background: rgba(18, 18, 18, 0.85);
+}
+
+#stick {
+  position: absolute;
+  left: 18px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: rgba(20, 20, 20, 0.55);
+  border: 1px solid var(--g3);
+  pointer-events: auto;
+  touch-action: none;
+}
+#knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+  border-radius: 50%;
+  background: radial-gradient(#777, #333);
+  border: 1px solid #888;
+  pointer-events: none;
+}
+
+#actions {
+  position: absolute;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 8px;
+  pointer-events: auto;
+}
+#actions button {
+  min-width: 108px;
+  padding: 12px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  background: rgba(18, 18, 18, 0.85);
+}
+#actions button.on { background: #3a3a3a; border-color: #888; }

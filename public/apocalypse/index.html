@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>APOCALYPSE ZERO</title>
+  <link rel="stylesheet" href="apocalypse.css">
+  <!-- Babylon.js fijado a una versión concreta (no "latest") -->
+  <script src="https://cdn.jsdelivr.net/npm/babylonjs@7.0.0/babylon.js"></script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- MENÚ PRINCIPAL -->
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>APOCALYPSE ZERO</h1>
+      <p class="sub">Supervivencia zombi · versión jugable 0.1</p>
+      <nav class="menu-list">
+        <button data-start>JUGAR <small>Solitario</small></button>
+        <button data-inv-menu>INVENTARIO</button>
+        <button data-go="config">CONFIGURACIÓN</button>
+        <button disabled>MULTIJUGADOR <small>Pendiente</small></button>
+        <button disabled>MAPA <small>Pendiente</small></button>
+        <button disabled>PERFIL <small>Pendiente</small></button>
+        <button disabled>AMIGOS <small>Pendiente</small></button>
+        <button disabled>EVENTOS <small>Pendiente</small></button>
+        <button disabled>MISIONES <small>Pendiente</small></button>
+        <button disabled>CLASIFICACIÓN <small>Pendiente</small></button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- CONFIGURACIÓN -->
+  <div id="config" class="overlay">
+    <div class="panel">
+      <h2>CONFIGURACIÓN</h2>
+      <div class="config-row">
+        <span>Calidad gráfica</span>
+        <select id="qualitySel">
+          <option value="low">Baja</option>
+          <option value="medium">Media</option>
+          <option value="high">Alta</option>
+        </select>
+      </div>
+      <div class="config-row">
+        <span>Sensibilidad</span>
+        <input id="sensRange" type="range" min="0.5" max="2" step="0.1">
+      </div>
+      <p class="muted" id="cfgNote">La calidad se detecta según tu teléfono. Puedes cambiarla aquí.</p>
+      <button data-go="menu" class="wide">VOLVER</button>
+    </div>
+  </div>
+
+  <!-- INVENTARIO -->
+  <div id="inventory" class="overlay">
+    <div class="panel">
+      <h2>INVENTARIO</h2>
+      <p class="muted" id="invStats"></p>
+      <div id="invList"></div>
+      <button data-close-inv class="wide">CERRAR</button>
+    </div>
+  </div>
+
+  <!-- PAUSA -->
+  <div id="pause" class="overlay">
+    <div class="panel">
+      <h2>PAUSA</h2>
+      <button data-go="play" class="wide">CONTINUAR</button>
+      <button data-go="menu" class="wide">SALIR AL MENÚ</button>
+    </div>
+  </div>
+
+  <!-- MUERTE -->
+  <div id="dead" class="overlay">
+    <div class="panel">
+      <h2>HAS CAÍDO</h2>
+      <p class="muted">Los no-muertos te han alcanzado.</p>
+      <button data-start class="wide">REAPARECER</button>
+      <button data-go="menu" class="wide">MENÚ PRINCIPAL</button>
+    </div>
+  </div>
+
+  <!-- HUD DE PARTIDA -->
+  <div id="hud">
+    <div id="lookZone"></div>
+    <div id="hurt"></div>
+    <div id="hp"><div id="hpFill"></div></div>
+    <div id="weapon">Sin arma</div>
+    <div id="toast"></div>
+    <div id="crosshair"></div>
+    <button id="btnPause" data-act="pause">PAUSA</button>
+
+    <div id="stick"><div id="knob"></div></div>
+
+    <div id="actions">
+      <button data-hold="run">CORRER</button>
+      <button data-act="jump">SALTAR</button>
+      <button data-act="crouch">AGACHAR</button>
+      <button data-act="attack">GOLPEAR</button>
+      <button data-act="interact">INTERACTUAR</button>
+      <button data-act="camera" id="btnCam">CÁMARA 3ª</button>
+      <button data-act="inventory">INVENTARIO</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
