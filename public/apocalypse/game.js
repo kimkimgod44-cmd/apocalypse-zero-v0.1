@@ -822,6 +822,7 @@
   });
 
   window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     keys[e.code] = true;
     if (e.repeat) return;
     switch (e.code) {
@@ -943,7 +944,7 @@
   }
   function afterLoading(online) {
     flushStats();
-    if (session && session.token) { showFlow(''); startRun(); return; }
+    if (session && session.token) { showFlow(''); return; }
     showFlow('auth-welcome');
     if (!online) $('wMsg').textContent = 'Sin conexión con el servidor de cuentas. Puedes intentarlo más tarde.';
   }
@@ -953,7 +954,7 @@
     setProfileName(d.user.n);
     updateProfile();
     showFlow('');
-    startRun();
+    setState('menu');
   }
   async function doRegister() {
     const name = $('rName').value.trim();
@@ -984,7 +985,9 @@
   document.querySelectorAll('[data-flow-go]').forEach((b) => {
     b.addEventListener('click', () => showFlow(b.dataset.flowGo));
   });
-  document.querySelector('[data-flow-start]').addEventListener('click', startLoading);
+  document.querySelector('[data-flow-start]').addEventListener('click', () => {
+    if (session && session.token) startRun(); else showFlow('auth-welcome');
+  });
   $('rSubmit').addEventListener('click', doRegister);
   $('lSubmit').addEventListener('click', doLogin);
   $('lForgot').addEventListener('click', () => { $('lMsg').textContent = 'Recuperación de contraseña: pendiente.'; });
@@ -1332,6 +1335,7 @@
     else makeCar(along, k * BLOCK + 17, Math.PI / 2, n);
   }
   setState('menu');
+  startLoading();
 
   engine.runRenderLoop(() => {
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);

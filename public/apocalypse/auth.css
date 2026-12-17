@@ -185,3 +185,14 @@
   color: #ddd;
   font-size: 16px;
 }
+
+/* los campos y botones de acceso deben poder tocarse y escribirse */
+.flow { touch-action: auto; pointer-events: auto; }
+.flow input,
+.flow button,
+.flow a {
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+.auth-card input { -webkit-appearance: none; appearance: none; }
