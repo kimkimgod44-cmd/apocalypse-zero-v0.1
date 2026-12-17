@@ -129,3 +129,26 @@
 #auth-login .l-pw { left: 8.2%; top: 58%; width: 84.4%; height: 9.3%; padding-left: 22.9%; }
 #auth-login .l-forgot { left: 30.9%; top: 71%; width: 43.9%; height: 3.5%; color: transparent; }
 #auth-login .l-submit { left: 9%; top: 78.9%; width: 83.4%; height: 9.9%; }
+
+/* ---------- respaldo si faltan las imágenes de fondo ----------
+   Sin imagen, los botones y campos eran invisibles y la pantalla quedaba en negro. */
+.hot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #666;
+  border-radius: 10px;
+  background: rgba(20, 20, 20, 0.85);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.hot::before { content: attr(aria-label); }
+.hot:hover, .hot:active { background: rgba(60, 60, 60, 0.9); }
+.field {
+  border-bottom: 1px solid #555;
+  background: rgba(20, 20, 20, 0.6);
+}
+.field::placeholder { color: #888; }
+#auth-login .l-forgot::before { content: none; }
