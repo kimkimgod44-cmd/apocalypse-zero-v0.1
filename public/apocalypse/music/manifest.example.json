@@ -1,0 +1,80 @@
+{
+ "_nota": "Ejemplo. Sube aquí solo música de la que tengas derechos, con el nombre de archivo indicado. No incluye audios.",
+ "tracks": [
+  {
+   "id": "amor-de-siempre",
+   "title": "Amor de Siempre",
+   "file": "Amor_de_Siempre.webm"
+  },
+  {
+   "id": "aun-te-pienso",
+   "title": "Aún Te Pienso",
+   "file": "Aun_Te_Pienso.webm"
+  },
+  {
+   "id": "dejate-querer",
+   "title": "Déjate Querer",
+   "file": "LA_SANTA_GRIFA_DEJATE_QUERER.webm"
+  },
+  {
+   "id": "de-nube-en-nube",
+   "title": "De Nube en Nube",
+   "file": "LA_SANTA_GRIFA_DE_NUBE_EN_NUBE.webm"
+  },
+  {
+   "id": "lo-que-siento",
+   "title": "Lo Que Siento",
+   "file": "Lo_Que_Siento.webm"
+  },
+  {
+   "id": "regresen-el-tiempo",
+   "title": "Regresen el Tiempo",
+   "file": "LA_SANTA_GRIFA_REGRESEN_EL_TIEMPO.webm"
+  },
+  {
+   "id": "lover-is-a-day",
+   "title": "Lover Is a Day",
+   "file": "Lover_Is_a_Day.webm"
+  },
+  {
+   "id": "monalisa",
+   "title": "Monalisa",
+   "file": "Monalisa.webm"
+  },
+  {
+   "id": "nina-elegante",
+   "title": "Niña Elegante",
+   "file": "Nina_Elegante.webm"
+  },
+  {
+   "id": "piel-canela",
+   "title": "Piel Canela",
+   "file": "Piel_Canela.webm"
+  },
+  {
+   "id": "piel-con-piel",
+   "title": "Piel con Piel",
+   "file": "Piel_Con_Piel.webm"
+  },
+  {
+   "id": "sexto-sentido",
+   "title": "Sexto Sentido",
+   "file": "SEXTO_SENTIDO.webm"
+  },
+  {
+   "id": "tocame",
+   "title": "Tócame",
+   "file": "Tocame.webm"
+  },
+  {
+   "id": "solo-mintio",
+   "title": "Solo Mintió",
+   "file": "Solo_Mintio.webm"
+  },
+  {
+   "id": "vete-ya",
+   "title": "Vete Ya",
+   "file": "VETE_YA.mp4"
+  }
+ ]
+}
