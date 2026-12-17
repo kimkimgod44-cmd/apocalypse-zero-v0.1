@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="auth.css">
   <link rel="stylesheet" href="rank.css">
   <link rel="stylesheet" href="social.css">
+  <link rel="stylesheet" href="terror.css">
   <style>
     #dmgDir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
     #dmgDir.show { opacity: 1; }
@@ -36,7 +37,7 @@
       <nav class="lobby-nav">
         <button data-inv-menu>INVENTARIO</button>
         <button data-go="config">CONFIGURACIÓN</button>
-        <button data-pending="MULTIJUGADOR">MULTIJUGADOR <small>Pendiente</small></button>
+        <button data-mp-open>MULTIJUGADOR</button>
         <button data-open-map>MAPA</button>
         <button data-open-profile>PERFIL</button>
         <button data-open-friends>AMIGOS</button>
@@ -148,6 +149,33 @@
         <button id="mapCenter">CENTRAR</button>
       </div>
       <p class="rk-note">Ciudad actual. Blanco: tú · Rojo: zombis · Cuadrados: objetos.</p>
+    </div>
+  </div>
+
+  <!-- MULTIJUGADOR -->
+  <div id="multi" class="flow">
+    <div class="rk-wrap">
+      <div class="rk-head"><h2>MULTIJUGADOR</h2><button data-flow-close>‹ VOLVER</button></div>
+      <h3>Crear sala</h3>
+      <div class="sc-row">
+        <select id="mpMap" class="sc-input">
+          <option value="city">Ciudad</option>
+          <option value="forest">Bosque</option>
+          <option value="hospital">Hospital</option>
+          <option value="military">Base militar</option>
+          <option value="cemetery">Cementerio</option>
+        </select>
+        <button id="mpCreate">CREAR</button>
+      </div>
+      <h3>Unirse con código</h3>
+      <div class="sc-row">
+        <input id="mpCode" class="sc-input" maxlength="8" placeholder="Código de sala">
+        <button id="mpJoin">UNIRSE</button>
+      </div>
+      <p class="rk-note" id="mpMsg"></p>
+      <h3>Salas públicas</h3>
+      <div id="mpList"></div>
+      <button id="mpRefresh" class="wide">ACTUALIZAR</button>
     </div>
   </div>
 

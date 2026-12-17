@@ -22,20 +22,20 @@
   // ---------- motor y escena ----------
   const canvas = $('scene');
   const engine = new BABYLON.Engine(canvas, config.quality !== 'low', { stencil: false, preserveDrawingBuffer: false, alpha: true, premultipliedAlpha: false }, true);
-  engine.setHardwareScalingLevel({ low: 1.6, medium: 1.25, high: 1 }[config.quality] || 1.25);
+  engine.setHardwareScalingLevel({ low: 1.6, medium: 1, high: 1 }[config.quality] || 1);
 
   const scene = new BABYLON.Scene(engine);
   scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
   scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-  scene.fogDensity = config.quality === 'low' ? 0.02 : 0.012;
-  scene.fogColor = new BABYLON.Color3(0.04, 0.04, 0.05);
+  scene.fogDensity = config.quality === 'low' ? 0.03 : 0.02;
+  scene.fogColor = new BABYLON.Color3(0.03, 0.035, 0.06);
 
   const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
-  hemi.intensity = 0.7;
-  hemi.groundColor = new BABYLON.Color3(0.08, 0.08, 0.09);
+  hemi.intensity = 0.45;
+  hemi.groundColor = new BABYLON.Color3(0.06, 0.06, 0.09);
   const sun = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.5, -1, -0.35), scene);
   sun.position = new BABYLON.Vector3(60, 90, 40);
-  sun.intensity = 0.9;
+  sun.intensity = 0.45;
   // linterna que sigue al personaje (solo en calidad media y alta)
   const torch = new BABYLON.PointLight('torch', new BABYLON.Vector3(0, 2, 0), scene);
   torch.intensity = config.quality === 'low' ? 0 : 0.6;
@@ -57,6 +57,7 @@
     m.albedoColor = new BABYLON.Color3(rgb[0], rgb[1], rgb[2]);
     m.roughness = rough;
     m.metallic = metal || 0;
+    m.maxSimultaneousLights = 6;
     return m;
   }
   const M = {
@@ -172,20 +173,16 @@
   function roadTex(name, along) {
     const t = new BABYLON.DynamicTexture(name, { width: 128, height: 128 }, scene, true);
     const c = t.getContext();
-    c.fillStyle = '#1e1f22';
+    c.fillStyle = '#222327';
     c.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 160; i++) {
-      c.fillStyle = 'rgba(0,0,0,0.3)';
+    for (let i = 0; i < 60; i++) {
+      c.fillStyle = 'rgba(0,0,0,0.2)';
       c.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
     }
-    c.fillStyle = '#6b6b66';
-    const edge = (p) => { if (along) c.fillRect(p, 0, 3, 128); else c.fillRect(0, p, 128, 3); };
-    edge(4);
-    edge(121);
-    c.fillStyle = '#c9c1a0';
+    c.fillStyle = '#7d7858';
     for (let p = 0; p < 128; p += 32) {
-      if (along) c.fillRect(62, p + 4, 4, 18);
-      else c.fillRect(p + 4, 62, 18, 4);
+      if (along) c.fillRect(63, p + 6, 2, 14);
+      else c.fillRect(p + 6, 63, 14, 2);
     }
     t.update();
     t.uScale = along ? 1 : (WORLD * 2) / 14;
@@ -214,37 +211,183 @@
     b.rotation.x = Math.PI / 2; b.position.set(0, 0.02, c); b.material = roadMatZ; b.receiveShadows = true;
   }
 
-  // manzanas con edificios (la manzana central queda libre: plaza de aparición)
-  for (let i = -3; i <= 3; i++) {
-    for (let j = -3; j <= 3; j++) {
-      if (i === 0 && j === 0) continue;
-      if (rnd() < 0.22) continue; // solar vacío
-      const w = rr(12, 19), d = rr(12, 19), h = rr(8, 26);
-      const x = i * BLOCK + rr(-2, 2), z = j * BLOCK + rr(-2, 2);
-      const fu = w / 6, fv = h / 6, du = d / 6;
-      const faceUV = [
-        new BABYLON.Vector4(0, 0, fu, fv), new BABYLON.Vector4(0, 0, fu, fv),
-        new BABYLON.Vector4(0, 0, du, fv), new BABYLON.Vector4(0, 0, du, fv),
-        new BABYLON.Vector4(0, 0, 1, 1), new BABYLON.Vector4(0, 0, 1, 1),
-      ];
-      const b = BABYLON.MeshBuilder.CreateBox('bld', { width: w, height: h, depth: d, faceUV }, scene);
-      b.position.set(x, h / 2, z);
-      b.material = facadeMat(0.7 + rnd() * 0.3);
-      cast(b);
-      addCollider(x, z, w, d);
+  // ---------- barrio abandonado: casas destruidas, tiendas rotas, autos chocados ----------
+  const pick = (arr) => arr[(rnd() * arr.length) | 0];
+  const voidMat = pbr('void', [0.01, 0.01, 0.012], 1);
+  const roofMat = pbr('roof', [0.13, 0.1, 0.09], 0.95);
+  const glassDark = pbr('glassDark', [0.05, 0.07, 0.09], 0.12, 0.5);
+  const debrisMat = pbr('debris', [0.27, 0.26, 0.24], 0.95);
+  const poleMat = pbr('pole', [0.08, 0.08, 0.09], 0.5, 0.6);
+  const wreckColors = [[0.12, 0.12, 0.14], [0.32, 0.32, 0.34], [0.3, 0.06, 0.06], [0.45, 0.42, 0.3]];
+  const cloths = [[0.2, 0.18, 0.16], [0.3, 0.1, 0.08], [0.16, 0.2, 0.26]];
+  const lampHeadMat = new BABYLON.StandardMaterial('lampHead', scene);
+  lampHeadMat.emissiveColor = new BABYLON.Color3(1, 0.8, 0.45);
+  lampHeadMat.disableLighting = true;
+  const signMats = [[1, 0.15, 0.1], [0.1, 0.9, 0.4], [0.2, 0.4, 1], [1, 0.8, 0.2]].map((c, n) => {
+    const m = new BABYLON.StandardMaterial('sign' + n, scene);
+    m.emissiveColor = new BABYLON.Color3(c[0], c[1], c[2]);
+    m.disableLighting = true;
+    return m;
+  });
+  const bloodTex = new BABYLON.DynamicTexture('bloodTex', { width: 128, height: 128 }, scene, true);
+  {
+    const c = bloodTex.getContext();
+    c.clearRect(0, 0, 128, 128);
+    for (let i = 0; i < 26; i++) {
+      c.fillStyle = 'rgba(' + (70 + ((Math.random() * 30) | 0)) + ',4,4,0.85)';
+      c.beginPath();
+      c.arc(20 + Math.random() * 88, 20 + Math.random() * 88, 4 + Math.random() * 14, 0, Math.PI * 2);
+      c.fill();
+    }
+    bloodTex.hasAlpha = true;
+    bloodTex.update();
+  }
+  const bloodMatDecal = new BABYLON.StandardMaterial('bloodDecal', scene);
+  bloodMatDecal.diffuseTexture = bloodTex;
+  bloodMatDecal.useAlphaFromDiffuseTexture = true;
+  bloodMatDecal.specularColor = new BABYLON.Color3(0, 0, 0);
+  bloodMatDecal.backFaceCulling = false;
+
+  function addBox(name, w, h, d, mat, x, y, z, rx, ry, rz) {
+    const m = BABYLON.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+    m.position.set(x, y, z);
+    m.rotation.set(rx || 0, ry || 0, rz || 0);
+    m.material = mat;
+    return cast(m);
+  }
+  function facadeBox(w, h, d, x, y, z, tint) {
+    const fu = w / 6, fv = h / 6, du = d / 6;
+    const faceUV = [
+      new BABYLON.Vector4(0, 0, fu, fv), new BABYLON.Vector4(0, 0, fu, fv),
+      new BABYLON.Vector4(0, 0, du, fv), new BABYLON.Vector4(0, 0, du, fv),
+      new BABYLON.Vector4(0, 0, 1, 1), new BABYLON.Vector4(0, 0, 1, 1),
+    ];
+    const m = BABYLON.MeshBuilder.CreateBox('bld', { width: w, height: h, depth: d, faceUV }, scene);
+    m.position.set(x, y, z);
+    m.material = facadeMat(tint);
+    return cast(m);
+  }
+  function addDecal(x, z, s) {
+    const p = BABYLON.MeshBuilder.CreatePlane('blood', { size: s || rr(1.2, 3) }, scene);
+    p.rotation.x = Math.PI / 2;
+    p.rotation.y = rr(0, 3);
+    p.position.set(x, 0.04, z);
+    p.material = bloodMatDecal;
+  }
+  const lamps = [];
+  function addLamp(x, z) {
+    addBox('pole', 0.22, 6, 0.22, poleMat, x, 3, z);
+    const head = BABYLON.MeshBuilder.CreateSphere('lampHead', { diameter: 0.6, segments: 6 }, scene);
+    head.position.set(x, 6.1, z);
+    head.material = lampHeadMat;
+    lamps.push({ x, z });
+    addCollider(x, z, 0.3, 0.3);
+  }
+
+  function buildHouse(x, z) {
+    const w = rr(9, 12), d = rr(9, 12), fullH = rr(6.5, 8.5);
+    const broken = rnd() < 0.5;
+    const h = broken ? fullH * rr(0.45, 0.7) : fullH;
+    facadeBox(w, h, d, x, h / 2, z, 0.6 + rnd() * 0.35);
+    addCollider(x, z, w, d);
+    if (!broken) {
+      addBox('roof', w + 0.8, 0.6, d + 0.8, roofMat, x, h + 0.3, z);
+    } else {
+      // techo colapsado: una tabla torcida y escombros alrededor
+      addBox('plank', w * 0.9, 0.25, d * 0.5, roofMat, x + rr(-1, 1), h + 0.5, z + rr(-1, 1), rr(-0.35, 0.35), 0, rr(-0.3, 0.3));
+      for (let n = 0; n < 6; n++) {
+        addBox('deb', rr(0.6, 1.6), rr(0.3, 0.8), rr(0.6, 1.4), debrisMat,
+          x + rr(-w / 2 - 1.5, w / 2 + 1.5), 0.3, z + rr(-d / 2 - 1.5, d / 2 + 1.5), rr(0, 3), rr(0, 3), rr(0, 3));
+      }
+    }
+    // puerta oscura y, a veces, ventana rota
+    addBox('door', 1.4, 2.4, 0.15, voidMat, x + rr(-2, 2), 1.2, z + d / 2 + 0.05);
+    if (rnd() < 0.4) addBox('hole', 2.2, 2.4, 0.2, voidMat, x - w * 0.25, 1.4, z + d / 2 + 0.05);
+    if (rnd() < 0.6) addDecal(x + rr(-1, 1), z + d / 2 + 1.5);
+  }
+
+  function buildShop(x, z) {
+    const w = 20, d = 10, h = 6.5;
+    facadeBox(w, h, d, x, h / 2, z, 0.55 + rnd() * 0.3);
+    addCollider(x, z, w, d);
+    addBox('roofS', w + 0.6, 0.5, d + 0.6, roofMat, x, h + 0.25, z);
+    const signMat = pick(signMats);
+    addBox('sign', w * 0.7, 1.0, 0.2, rnd() < 0.5 ? signMat : debrisMat, x, h - 0.7, z + d / 2 + 0.12);
+    const front = z + d / 2 + 0.02;
+    if (rnd() < 0.6) {
+      // escaparate roto: huecos y vidrios en el piso
+      addBox('gap1', 6, 3.2, 0.2, voidMat, x - 5, 2, front);
+      addBox('gap2', 6, 3.2, 0.2, voidMat, x + 4, 2, front);
+      for (let n = 0; n < 10; n++) {
+        addBox('shard', rr(0.1, 0.4), 0.02, rr(0.1, 0.3), glassDark, x + rr(-w / 2, w / 2), 0.02, front + rr(0.5, 2.5), rr(0, 3), rr(0, 3), 0);
+      }
+      for (let n = 0; n < 3; n++) addBox('crate', 1.1, 1.0, 1.1, debrisMat, x + rr(-w / 2, w / 2), 0.5, front + rr(1, 3), rr(0, 3));
+      addDecal(x + rr(-3, 3), front + rr(1, 3));
+    } else {
+      addBox('glass', w * 0.8, 3.2, 0.12, glassDark, x, 2, front);
     }
   }
 
-  // restos de coches en las calles
-  for (let n = 0; n < 8; n++) {
-    const x = (Math.floor(rr(-5, 5)) * BLOCK) + 17, z = rr(-120, 120);
-    const car = BABYLON.MeshBuilder.CreateBox('car', { width: 2.2, height: 1.5, depth: 4.4 }, scene);
-    car.position.set(x, 0.75, z);
-    car.rotation.y = rnd() < 0.5 ? 0 : Math.PI / 2;
-    car.material = M.car;
-    cast(car);
-    addCollider(x, z, car.rotation.y ? 4.4 : 2.2, car.rotation.y ? 2.2 : 4.4);
+  function buildRubble(x, z) {
+    for (let n = 0; n < 9; n++) {
+      addBox('rub', rr(0.8, 2.2), rr(0.3, 1.2), rr(0.8, 2), debrisMat, x + rr(-7, 7), 0.3, z + rr(-7, 7), rr(0, 3), rr(0, 3), rr(0, 3));
+    }
   }
+
+  // auto chocado: torcido, sin conductor, a veces con un faro encendido
+  function wreck(x, z, yaw) {
+    const root = new BABYLON.TransformNode('wreck', scene);
+    root.position.set(x, 0, z);
+    root.rotation.set(0, yaw, rr(-0.12, 0.12));
+    const mat = pbr('wreck-' + ((rnd() * 1000) | 0), pick(wreckColors), 0.5, 0.4);
+    part(root, 'wbody', 2.0, 0.8, 4.2, mat, 0, 0.7, 0);
+    part(root, 'wcab', 1.8, 0.7, 2.2, glassDark, 0, 1.4, -0.2);
+    for (const [wx, wz] of [[-1, -1.4], [1, -1.4], [-1, 1.4], [1, 1.4]]) {
+      const wh = BABYLON.MeshBuilder.CreateCylinder('wwheel', { height: 0.4, diameter: 0.8, tessellation: 10 }, scene);
+      wh.rotation.z = Math.PI / 2 + rr(-0.3, 0.3);
+      wh.parent = root;
+      wh.position.set(wx, 0.4, wz);
+      wh.material = pbr('tire', [0.04, 0.04, 0.04], 0.9);
+    }
+    if (rnd() < 0.3) part(root, 'wlamp', 0.3, 0.3, 0.2, lampHeadMat, -0.6, 0.7, 2.12);
+    part(root, 'wlamp2', 0.3, 0.3, 0.2, debrisMat, 0.6, 0.7, 2.12);
+    addCollider(x, z, yaw ? 4.6 : 2.4, yaw ? 2.4 : 4.6);
+    addDecal(x + rr(-2, 2), z + rr(-2, 2), rr(2, 3.5));
+  }
+
+  // cadáver tirado en la calle
+  function bodyAt(x, z) {
+    const ry = rr(0, 3);
+    addBox('corpse', 1.7, 0.3, 0.5, pbr('corpse', pick(cloths), 0.9), x, 0.15, z, 0, ry, 0);
+    const hd = BABYLON.MeshBuilder.CreateSphere('corpseHead', { diameter: 0.3, segments: 6 }, scene);
+    hd.position.set(x + Math.cos(ry) * 1.0, 0.2, z - Math.sin(ry) * 1.0);
+    hd.material = M.skin;
+    addDecal(x, z, 2.2);
+  }
+
+  // manzanas: casas, tiendas o solares con escombros (la central queda libre)
+  for (let i = -3; i <= 3; i++) {
+    for (let j = -3; j <= 3; j++) {
+      if (i === 0 && j === 0) continue;
+      if (i === 2 && j === 0) continue; // lote de la iglesia
+      const cx = i * BLOCK, cz = j * BLOCK;
+      const r = rnd();
+      if (r < 0.5) buildHouse(cx + rr(-2, 2), cz + rr(-2, 2));
+      else if (r < 0.78) buildShop(cx + rr(-1.5, 1.5), cz + rr(-1.5, 1.5));
+      else buildRubble(cx, cz);
+      if (rnd() < 0.5) addLamp(cx + 17 + 6.5, cz + 17 + 6.5);
+    }
+  }
+
+  // autos chocados en las calles
+  for (let n = 0; n < 12; n++) {
+    const k = Math.floor(rr(-5, 4));
+    if (rnd() < 0.5) wreck(k * BLOCK + 17 + rr(-2.5, 2.5), rr(-120, 120), 0);
+    else wreck(rr(-120, 120), k * BLOCK + 17 + rr(-2.5, 2.5), Math.PI / 2);
+  }
+  // cadáveres y manchas de sangre
+  for (let n = 0; n < 6; n++) bodyAt(rr(-120, 120), rr(-120, 120));
+  for (let n = 0; n < 14; n++) addDecal(rr(-130, 130), rr(-130, 130));
 
   // árboles y arbustos fuera de las calles
   for (let n = 0; n < 130; n++) {
@@ -258,6 +401,8 @@
   }
 
   const cityMeshes = scene.meshes.slice(); // todo lo construido hasta aquí es la ciudad
+  const localColliders = colliders.slice(); // para volver al barrio local al salir de una sala
+  const localLamps = lamps.slice();
 
   // ---------- personajes (esqueleto simple con articulaciones) ----------
   function part(parent, name, w, h, d, mat, x, y, z) {
@@ -484,6 +629,8 @@
     }
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
+    part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, -0.6, 0.75, 2.1);
+    part(root, 'car-lamp', 0.4, 0.25, 0.1, lampHeadMat, 0.6, 0.75, 2.1);
     const car = { root, x, z, yaw, speed: 0 };
     cars.push(car);
     return car;
@@ -491,6 +638,7 @@
   function enterCar(car) {
     driving = car;
     car.speed = 0;
+    syncPlayerVisible();
   }
   function exitCar() {
     const c = driving;
@@ -502,6 +650,8 @@
     P.y = 0; P.vy = 0; P.grounded = true;
     yaw = c.yaw;
     driving = null;
+    headLight.intensity = 0;
+    syncPlayerVisible();
   }
   function updateDriving(dt) {
     const c = driving;
@@ -520,6 +670,9 @@
     c.z = clamp(p[1], -WORLD, WORLD);
     c.root.position.set(c.x, 0, c.z);
     c.root.rotation.y = c.yaw;
+    headLight.position.set(c.x + Math.sin(c.yaw) * 2.3, 1.0, c.z + Math.cos(c.yaw) * 2.3);
+    headLight.direction.set(Math.sin(c.yaw), -0.12, Math.cos(c.yaw));
+    headLight.intensity = config.quality === 'low' ? 0 : 3;
     // el jugador viaja dentro del auto
     P.x = c.x; P.z = c.z; P.y = 0; P.vy = 0; P.grounded = true;
     yaw = c.yaw;
@@ -650,10 +803,10 @@
     if (a === 'pause') { if (state === 'play') setState('pause'); else if (state === 'pause') setState('play'); return; }
     if (a === 'inventory') { if (state === 'play') openInventory('play'); else if (state === 'inv') setState(invReturn); return; }
     if (state !== 'play') return;
-    if (a === 'jump') jumpReq = true;
+    if (a === 'jump') { if (mpMode) mpSend({ t: 'jump' }); else jumpReq = true; }
     else if (a === 'crouch') P.crouch = !P.crouch;
-    else if (a === 'attack') attack();
-    else if (a === 'interact') interact();
+    else if (a === 'attack') { if (mpMode) mpSend({ t: 'fire' }); else attack(); }
+    else if (a === 'interact') { if (mpMode) mpGrab(); else interact(); }
     else if (a === 'camera') toggleCam();
   }
 
@@ -666,14 +819,14 @@
   }
   function setLobby(on) {
     document.body.classList.toggle('lobby', on);
-    cityMeshes.forEach((m) => m.setEnabled(!on));
-    cars.forEach((c) => c.root.setEnabled(!on));
-    pickups.forEach((p) => p.mesh.setEnabled(!on));
-    zombies.forEach((z) => z.h.root.setEnabled(!on && !z.dead));
+    cityMeshes.forEach((m) => m.setEnabled(!on && !mpMode));
+    cars.forEach((c) => c.root.setEnabled(!on && !mpMode));
+    pickups.forEach((p) => p.mesh.setEnabled(!on && !mpMode));
+    zombies.forEach((z) => z.h.root.setEnabled(!on && !z.dead && !mpMode));
     torch.intensity = on || config.quality === 'low' ? 0 : 0.6;
   }
   function setState(s) {
-    if (s === 'menu') endRun('quit');
+    if (s === 'menu') { endRun('quit'); if (mpMode) mpLeave(); }
     state = s;
     for (const id of Object.values(OVERLAYS)) $(id).classList.toggle('open', OVERLAYS[s] === id);
     $('hud').classList.toggle('open', inRun());
@@ -708,36 +861,39 @@
       list.appendChild(p);
       return;
     }
-    const cats = [...new Set(inventory.map((s) => ITEMS[s.id].cat))];
-    for (const cat of cats) {
-      const h = document.createElement('h3'); h.textContent = cat; list.appendChild(h);
-      for (const s of inventory) {
-        const def = ITEMS[s.id];
-        if (def.cat !== cat) continue;
-        const row = document.createElement('div'); row.className = 'row';
-        const info = document.createElement('div'); info.className = 'info';
-        const name = document.createElement('b'); name.textContent = def.name + (s.qty > 1 ? ' ×' + s.qty : '');
-        const meta = document.createElement('span');
-        meta.textContent = def.rarity + ' · ' + def.w.toFixed(1) + ' kg' + (s.dur !== null ? ' · Durabilidad ' + s.dur : '') + (equipped === s.id ? ' · Equipado' : '');
-        info.appendChild(name); info.appendChild(meta);
-        row.appendChild(info);
-        if (def.equip) {
-          const b = document.createElement('button');
-          b.textContent = equipped === s.id ? 'EQUIPADO' : 'EQUIPAR';
-          b.disabled = equipped === s.id;
-          b.addEventListener('click', () => equipStack(s));
-          row.appendChild(b);
-        }
-        if (def.heal) {
-          const b = document.createElement('button');
-          b.textContent = 'USAR';
-          b.disabled = state !== 'inv' || invReturn !== 'play';
-          b.addEventListener('click', () => useStack(s));
-          row.appendChild(b);
-        }
-        list.appendChild(row);
+    const tbl = document.createElement('table');
+    tbl.className = 'tbl';
+    tbl.innerHTML = '<thead><tr><th>Objeto</th><th>Tipo</th><th>Peso</th><th>Estado</th><th></th></tr></thead>';
+    const tb = document.createElement('tbody');
+    for (const s of inventory) {
+      const def = ITEMS[s.id];
+      const tr = document.createElement('tr');
+      if (equipped === s.id) tr.className = 'eq';
+      const cell = (txt) => { const c = document.createElement('td'); c.textContent = txt; return c; };
+      tr.appendChild(cell(def.name + (s.qty > 1 ? ' ×' + s.qty : '')));
+      tr.appendChild(cell(def.cat));
+      tr.appendChild(cell(def.w.toFixed(1) + ' kg'));
+      tr.appendChild(cell(s.dur !== null ? 'Durabilidad ' + s.dur : def.rarity));
+      const act = document.createElement('td');
+      if (def.equip) {
+        const b = document.createElement('button');
+        b.textContent = equipped === s.id ? 'EQUIPADO' : 'EQUIPAR';
+        b.disabled = equipped === s.id;
+        b.addEventListener('click', () => equipStack(s));
+        act.appendChild(b);
       }
+      if (def.heal) {
+        const b = document.createElement('button');
+        b.textContent = 'USAR';
+        b.disabled = state !== 'inv' || invReturn !== 'play';
+        b.addEventListener('click', () => useStack(s));
+        act.appendChild(b);
+      }
+      tr.appendChild(act);
+      tb.appendChild(tr);
     }
+    tbl.appendChild(tb);
+    list.appendChild(tbl);
   }
 
   // ---------- entrada: joystick, mirar, botones, teclado ----------
@@ -812,7 +968,9 @@
     b.addEventListener('click', () => setState(b.dataset.go));
   });
   document.querySelectorAll('[data-start]').forEach((b) => {
-    b.addEventListener('click', () => startRun());
+    b.addEventListener('click', () => {
+      if (mpMode) { mpSend({ t: 'respawn' }); setState('play'); } else startRun();
+    });
   });
   document.querySelectorAll('[data-inv-menu]').forEach((b) => {
     b.addEventListener('click', () => openInventory('menu'));
@@ -1011,19 +1169,20 @@
       list.textContent = '';
       if (!data.list || !data.list.length) { list.textContent = 'Aún no hay jugadores en la clasificación.'; return; }
       const me = session && session.name ? session.name.toLowerCase() : null;
+      const tbl = document.createElement('table');
+      tbl.className = 'tbl';
+      tbl.innerHTML = '<thead><tr><th>#</th><th>Jugador</th><th>ID</th><th>Valor</th></tr></thead>';
+      const tb = document.createElement('tbody');
       data.list.forEach((p, i) => {
-        const row = el('div', 'rk-row' + (me && p.n.toLowerCase() === me ? ' me' : ''));
-        const name = el('div', 'rk-name');
-        name.appendChild(el('b', null, p.n));
-        name.appendChild(el('span', null, 'ID ' + p.uid));
-        row.append(
-          el('div', 'rk-pos', String(i + 1)),
-          el('div', 'rk-av', p.n.charAt(0).toUpperCase()),
-          name,
-          el('div', 'rk-val', String(p[rankField] || 0)),
-        );
-        list.appendChild(row);
+        const tr = document.createElement('tr');
+        if (me && p.n.toLowerCase() === me) tr.className = 'me';
+        for (const t of [String(i + 1), p.n, 'ID ' + p.uid, String(p[rankField] || 0)]) {
+          const c = document.createElement('td'); c.textContent = t; tr.appendChild(c);
+        }
+        tb.appendChild(tr);
       });
+      tbl.appendChild(tb);
+      list.appendChild(tbl);
     } catch (e) {
       list.textContent = 'Sin conexión con el servidor de cuentas. Inténtalo de nuevo.';
     }
@@ -1324,6 +1483,300 @@
   cam.minZ = 0.05;
   cam.maxZ = 400;
   cam.fov = 0.95;
+  if (config.quality === 'high') {
+    try {
+      const pipe = new BABYLON.DefaultRenderingPipeline('pipe', true, scene, [cam]);
+      pipe.fxaaEnabled = true;
+      pipe.bloomEnabled = true;
+      pipe.bloomThreshold = 0.75;
+      pipe.bloomWeight = 0.35;
+      pipe.imageProcessingEnabled = true;
+      pipe.imageProcessing.contrast = 1.15;
+      pipe.imageProcessing.vignetteEnabled = true;
+      pipe.imageProcessing.vignetteWeight = 2.2;
+    } catch (e) { /* este dispositivo no soporta el postprocesado */ }
+  }
+
+  // focos: dos luces que siguen a los faroles más cercanos (cambian de sitio, no de número)
+  const lampLights = [
+    new BABYLON.PointLight('lampA', new BABYLON.Vector3(0, 6, 0), scene),
+    new BABYLON.PointLight('lampB', new BABYLON.Vector3(0, 6, 0), scene),
+  ];
+  for (const L of lampLights) { L.diffuse = new BABYLON.Color3(1, 0.8, 0.5); L.intensity = 0; L.range = 16; }
+  // faros del auto que conduces (intensidad 0 cuando no conduces)
+  const headLight = new BABYLON.SpotLight('headL', new BABYLON.Vector3(0, 1, 0), new BABYLON.Vector3(0, 0, 1), Math.PI / 4.5, 6, scene);
+  headLight.diffuse = new BABYLON.Color3(1, 0.97, 0.85);
+  headLight.intensity = 0;
+  function updateLamps() {
+    let a = null, da = 1e9, b = null, db = 1e9;
+    for (const l of lamps) {
+      const d = Math.hypot(l.x - P.x, l.z - P.z);
+      if (d < da) { b = a; db = da; a = l; da = d; } else if (d < db) { b = l; db = d; }
+    }
+    const near = [a, b];
+    for (let n = 0; n < 2; n++) {
+      const L = lampLights[n], l = near[n];
+      if (!l) continue;
+      L.position.set(l.x, 6.2, l.z);
+      // parpadeo ocasional, como en un barrio abandonado
+      const flick = Math.random() < 0.004 ? 0.05 : 0.85 + Math.sin(performance.now() / 120 + n * 3) * 0.08;
+      L.intensity = config.quality === 'low' ? 0 : flick * 1.2;
+    }
+  }
+
+  // ---------- MULTIJUGADOR: el servidor manda (posiciones, zombis, objetos) ----------
+  let mpMode = false, mpWs = null, myId = null, mpRoomCode = '', mpIsHost = false, mpLastSend = 0, mpPublishTimer = null;
+  let mpState = null;
+  const mpPlayers = new Map(), mpZombies = new Map(), mpOthers = new Map(), mpPickupMeshes = new Map(), mpMeshes = [];
+  const mpHud = { weapon: 'Pistola' };
+  const mpInput = { mx: 0, mz: 0, run: 0, moving: false };
+  const WS_URL = API.replace('https://', 'wss://');
+  const WNAME = { p: 'Pistola', s: 'Escopeta', r: 'Rifle' };
+  const mpZMat = pbr('mpz', ZTYPES.normal.color, 0.7);
+  function mpSend(obj) { if (mpWs && mpWs.readyState === 1) mpWs.send(JSON.stringify(obj)); }
+  function mpSetMsg(t) { const el = $('mpMsg'); if (el) el.textContent = t; }
+  function mpPost(path, body) {
+    return fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  }
+  function mpPublish() {
+    if (!mpIsHost || !mpRoomCode) return;
+    const who = session && session.name ? session.name : 'Invitado';
+    mpPost('/api/rooms/publish', { code: mpRoomCode, name: 'Sala de ' + who, host: who, players: Math.max(1, mpPlayers.size), max: 8 });
+  }
+  function mpBuildWorld(obs) {
+    colliders.length = 0;
+    lamps.length = 0;
+    lampLights[0].intensity = 0;
+    lampLights[1].intensity = 0;
+    const g = BABYLON.MeshBuilder.CreateGround('mpGround', { width: 240, height: 240 }, scene);
+    g.position.set(120, 0, 120);
+    g.material = M.ground;
+    mpMeshes.push(g);
+    const facade = facadeMat(0.75);
+    for (const o of obs) {
+      let mat = M.concrete;
+      if (o.k === 'car' || o.k === 'hel') mat = M.car;
+      else if (o.k === 'tre') mat = M.leaves;
+      else if (o.k === 'lam') mat = poleMat;
+      else if (o.k === 'bld' || o.k === 'hou' || o.k === 'hos' || o.k === 'bar' || o.k === 'chn' || o.k === 'twr') mat = facade;
+      const b = BABYLON.MeshBuilder.CreateBox('mp' + o.k, { width: o.w, height: o.h, depth: o.d }, scene);
+      b.position.set(o.x, o.h / 2, o.z);
+      b.material = mat;
+      mpMeshes.push(b);
+      addCollider(o.x, o.z, o.w, o.d);
+    }
+  }
+  function mpZombieHuman() {
+    const h = buildHuman('mpz', { cloth: M.cloth, pants: M.pants, skin: mpZMat, arm: mpZMat });
+    decorateZombie(h);
+    h.armL.rotation.x = -1.2;
+    h.armR.rotation.x = -1.2;
+    return h;
+  }
+  function mpApplyState(m) {
+    mpState = m;
+    mpPlayers.clear();
+    const ids = new Set();
+    for (const p of m.ps) {
+      const id = p[0];
+      mpPlayers.set(id, p);
+      if (id === myId) continue;
+      ids.add(id);
+      let h = mpOthers.get(id);
+      if (!h) {
+        h = buildHuman('mpp', { cloth: M.cloth, pants: M.pants, skin: M.skin, arm: M.cloth });
+        mpOthers.set(id, h);
+      }
+      h.root.position.set(p[1], p[3], p[2]);
+      h.root.rotation.y = p[5];
+      h.root.setEnabled(!!p[8]);
+    }
+    for (const [id, h] of mpOthers) {
+      if (!ids.has(id)) { h.root.dispose(); mpOthers.delete(id); }
+    }
+    const zids = new Set();
+    for (const z of m.zs) {
+      zids.add(z[0]);
+      let h = mpZombies.get(z[0]);
+      if (!h) { h = mpZombieHuman(); mpZombies.set(z[0], h); }
+      h.root.position.set(z[1], 0, z[2]);
+    }
+    for (const [id, h] of mpZombies) {
+      if (!zids.has(id)) { h.root.dispose(); mpZombies.delete(id); }
+    }
+    const pids = new Set();
+    for (const q of m.pk) {
+      pids.add(q[0]);
+      let mesh = mpPickupMeshes.get(q[0]);
+      if (!mesh) {
+        mesh = BABYLON.MeshBuilder.CreateBox('mpk', { size: 0.4 }, scene);
+        mesh.material = M.pickup;
+        mpPickupMeshes.set(q[0], mesh);
+      }
+      mesh.position.set(q[1], 0.2, q[2]);
+    }
+    for (const [id, mesh] of mpPickupMeshes) {
+      if (!pids.has(id)) { mesh.dispose(); mpPickupMeshes.delete(id); }
+    }
+    for (const e of m.ev || []) {
+      if (e.e === 'wave') toast('Oleada ' + e.n);
+      else if (e.e === 'next') toast('Siguiente oleada en ' + e.s + ' s');
+      else if (e.e === 'zk' && e.by === myId) toast('Zombi eliminado');
+      else if (e.e === 'got' && e.i === myId) toast(['Munición', 'Salud', 'Dinero'][e.k] + ' recogida');
+      else if (e.e === 'ph' && e.i === myId) { showDir(Math.atan2(e.x - P.x, e.z - P.z) - yaw); hurtFlash = 1; }
+    }
+  }
+  function mpUpdate(dt) {
+    let kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
+    let ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y;
+    const len = Math.hypot(kx, ky);
+    if (len > 1) { kx /= len; ky /= len; }
+    const moving = state === 'play' && len > 0.05;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    mpInput.mx = moving ? rx * kx + fx * ky : 0;
+    mpInput.mz = moving ? rz * kx + fz * ky : 0;
+    mpInput.run = moving && (keys.ShiftLeft || input.run) ? 1 : 0;
+    mpInput.moving = moving;
+    const now = performance.now();
+    if (now - mpLastSend > 50) {
+      mpLastSend = now;
+      mpSend({ t: 'input', mx: mpInput.mx, mz: mpInput.mz, a: yaw, run: mpInput.run });
+    }
+    const me = mpPlayers.get(myId);
+    if (me) {
+      P.x = me[1]; P.z = me[2]; P.y = me[3]; P.hp = me[4]; P.alive = !!me[8];
+      mpHud.weapon = (WNAME[me[9]] || 'Pistola') + ' · ' + me[10];
+      if (!P.alive && state === 'play') setState('dead');
+    }
+    if (moving) P.t += dt * 8;
+    human.root.position.set(P.x, P.y, P.z);
+    human.root.rotation.y = yaw;
+    animateHuman(human, P.t, moving ? 0.7 : 0, false);
+  }
+  function mpGrab() {
+    if (!mpState) return;
+    let best = null, bd = 3;
+    for (const q of mpState.pk) {
+      const d = Math.hypot(q[1] - P.x, q[2] - P.z);
+      if (d < bd) { bd = d; best = q; }
+    }
+    if (best) mpSend({ t: 'grab', i: best[0] }); else toast('Nada cerca');
+  }
+  function mpLeave() {
+    if (mpIsHost && mpRoomCode) mpPost('/api/rooms/close', { code: mpRoomCode });
+    const ws = mpWs;
+    mpWs = null;
+    if (ws) ws.close();
+    clearInterval(mpPublishTimer);
+    mpPublishTimer = null;
+    mpMode = false; myId = null; mpRoomCode = ''; mpIsHost = false; mpState = null;
+    for (const m of mpMeshes) m.dispose();
+    mpMeshes.length = 0;
+    for (const h of mpZombies.values()) h.root.dispose();
+    mpZombies.clear();
+    for (const h of mpOthers.values()) h.root.dispose();
+    mpOthers.clear();
+    for (const m of mpPickupMeshes.values()) m.dispose();
+    mpPickupMeshes.clear();
+    mpPlayers.clear();
+    colliders.length = 0;
+    for (const c of localColliders) colliders.push(c);
+    lamps.length = 0;
+    for (const l of localLamps) lamps.push(l);
+  }
+  function mpConnect(code, map, host) {
+    mpLeave();
+    mpRoomCode = code;
+    mpIsHost = host;
+    mpSetMsg('Conectando...');
+    const ws = new WebSocket(WS_URL);
+    mpWs = ws;
+    ws.onopen = () => mpSend({ t: 'join', room: code, map, prof: { own: ['pistol'], am: { pistol: 48 }, w: 'pistol' } });
+    ws.onmessage = (ev) => {
+      let m = null;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'welcome') {
+        myId = m.id;
+      } else if (m.t === 'full') {
+        mpLeave();
+        showFlow('multi');
+        mpSetMsg('La sala está llena.');
+      } else if (m.t === 'map') {
+        if (!mpMode) {
+          mpBuildWorld(m.obs);
+          mpMode = true;
+          showFlow('');
+          setState('play');
+          toast('Sala ' + code);
+          mpPublish();
+          clearInterval(mpPublishTimer);
+          mpPublishTimer = setInterval(mpPublish, 30000);
+        }
+      } else if (m.t === 'state') {
+        mpApplyState(m);
+      }
+    };
+    ws.onclose = () => {
+      if (mpWs !== ws) return; // salida voluntaria
+      const was = mpMode;
+      mpLeave();
+      if (was) setState('menu');
+      showFlow('multi');
+      mpSetMsg('Se perdió la conexión con el servidor.');
+    };
+  }
+  function randomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 6; i++) s += chars[(Math.random() * chars.length) | 0];
+    return s;
+  }
+  async function mpRefreshList() {
+    const box = $('mpList');
+    box.textContent = 'Buscando salas...';
+    try {
+      const r = await fetch(API + '/api/rooms');
+      const d = await r.json();
+      box.textContent = '';
+      if (!d.rooms || !d.rooms.length) { box.textContent = 'No hay salas públicas ahora.'; return; }
+      const tbl = document.createElement('table');
+      tbl.className = 'tbl';
+      tbl.innerHTML = '<thead><tr><th>Sala</th><th>Anfitrión</th><th>Jugadores</th><th></th></tr></thead>';
+      const tb = document.createElement('tbody');
+      for (const room of d.rooms) {
+        const tr = document.createElement('tr');
+        for (const t of [room.name, room.host, room.players + ' / ' + room.max]) {
+          const c = document.createElement('td'); c.textContent = t; tr.appendChild(c);
+        }
+        const c = document.createElement('td');
+        const b = document.createElement('button');
+        b.textContent = 'ENTRAR';
+        b.addEventListener('click', () => { mpSetMsg('Entrando a la sala...'); mpConnect(room.code, 'city', false); });
+        c.appendChild(b);
+        tr.appendChild(c);
+        tb.appendChild(tr);
+      }
+      tbl.appendChild(tb);
+      box.appendChild(tbl);
+    } catch (e) {
+      box.textContent = 'No se pudo cargar la lista de salas.';
+    }
+  }
+  document.querySelectorAll('[data-mp-open]').forEach((b) => {
+    b.addEventListener('click', () => { showFlow('multi'); mpSetMsg(''); mpRefreshList(); });
+  });
+  $('mpCreate').addEventListener('click', () => {
+    const code = randomCode();
+    mpSetMsg('Creando sala ' + code + '...');
+    mpConnect(code, $('mpMap').value, true);
+  });
+  $('mpJoin').addEventListener('click', () => {
+    const code = $('mpCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4) { mpSetMsg('Escribe un código de 4 a 8 caracteres.'); return; }
+    mpSetMsg('Entrando a la sala...');
+    mpConnect(code, 'city', false);
+  });
+  $('mpRefresh').addEventListener('click', mpRefreshList);
 
   // Zombis iniciales (todavía sin partida: se colocan en el menú)
   for (let n = 0; n < 6; n++) makeZombie();
@@ -1337,20 +1790,23 @@
   setState('menu');
   startLoading();
 
+  for (const m of scene.materials) { if ('maxSimultaneousLights' in m) m.maxSimultaneousLights = 6; }
   engine.runRenderLoop(() => {
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
-    if (state === 'play') {
+    if (mpMode) mpUpdate(dt);
+    if (state === 'play' && !mpMode) {
       if (driving) updateDriving(dt); else updatePlayer(dt);
       for (const z of zombies) updateZombie(z, dt);
       for (const p of pickups) p.mesh.rotation.y += dt * 1.5;
       if (P.meleeCd > 0) P.meleeCd -= dt;
     }
     updateCamera();
+    updateLamps();
     if (mapOpen) drawMap();
     if (inRun()) {
       torch.position.set(P.x, P.y + 1.6, P.z);
       $('hpFill').style.width = P.hp + '%';
-      $('weapon').textContent = driving ? 'Conduciendo' : equippedDef() ? ITEMS[equippedDef().id].name : 'Sin arma';
+      $('weapon').textContent = mpMode ? mpHud.weapon : driving ? 'Conduciendo' : equippedDef() ? ITEMS[equippedDef().id].name : 'Sin arma';
       $('hurt').style.opacity = String(hurtFlash * 0.9);
       hurtFlash = Math.max(0, hurtFlash - dt * 1.5);
     }
